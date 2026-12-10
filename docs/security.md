@@ -45,6 +45,9 @@ Raw PDFs and chunk text remain on local disk; the application does not configure
 Use platform storage encryption, backups, retention controls and suitable provider agreements before
 processing sensitive customer data. Query text and request validation payloads are not logged.
 
-Persistent document metadata, recovery jobs, audit records, per-user permissions, provider billing
-quotas and worker-level parser isolation remain follow-up work. Do not describe this P0 baseline as
+Document metadata and lifecycle cleanup now persist in SQLite; failed uploads retain their source
+for explicit retry or deletion. Pending/failed/deleted records are excluded from retrieval. Startup
+reconciliation makes no provider calls. See `document-lifecycle.md` for retention and backup behavior.
+Audit records, per-user permissions, provider billing quotas and worker-level parser isolation remain
+follow-up work. Do not describe this P0 baseline as
 an enterprise multi-tenant security implementation.

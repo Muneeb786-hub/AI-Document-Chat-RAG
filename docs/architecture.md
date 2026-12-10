@@ -23,4 +23,7 @@ This authorizes the whole corpus; there is no user/organization permission model
 Demo storage and collection identity are separate from live model/dimension-specific collections.
 Live provider errors fail the operation rather than changing providers or returning fixtures.
 The source inspector reads real indexed chunks. Legacy fallback indexes are retained but quarantined.
-Document metadata and rate limits remain process-local and need durable/shared storage in P1.
+Document metadata now uses a SQLite lifecycle journal beside Chroma, with recoverable ingestion and
+deleting states. Files and vectors are coordinated through `DocumentService`; state transitions commit
+before external writes. An OS lock enforces a single writer. Rate limits remain process-local.
+See `document-lifecycle.md` for recovery and migration details.

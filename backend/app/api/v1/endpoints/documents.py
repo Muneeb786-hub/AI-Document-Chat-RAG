@@ -1,19 +1,14 @@
-import os
 import asyncio
-import uuid
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict
 from fastapi import APIRouter, File, UploadFile, Depends, status, HTTPException
 
 from app.core.config import settings
 from app.core.logging import logger
-from app.core.exceptions import InvalidFileException, DocumentProcessingException
+from app.core.exceptions import InvalidFileException
 from app.core.security import sanitize_filename, validate_pdf_magic_bytes
 from app.core.rate_limiter import rate_limit_upload_dependency, rate_limit_chat_dependency
 from app.models.schemas import (
     DocumentItem,
-    DocumentChunk,
     ChunkListResponse,
     DocumentQueryRequest,
     DocumentQueryResponse,
@@ -23,21 +18,15 @@ from app.models.schemas import (
     DocumentCompareRequest,
     DocumentCompareResponse,
 )
-from app.services.pdf_service import pdf_service
-from app.services.chunking_service import chunking_service
-from app.services.embedding_service import embedding_service
-from app.services.vector_store import vector_store
 from app.services.retrieval_service import retrieval_service
+from app.services.document_service import document_service
 
 router = APIRouter()
 
-# In-memory document registry for fast metadata access (synchronized with disk & ChromaDB)
-_DOCUMENT_STORE: Dict[str, DocumentItem] = {}
-
 
 def get_document_store() -> Dict[str, DocumentItem]:
-    """Provide access to the registered document collection."""
-    return _DOCUMENT_STORE
+    """Compatibility snapshot backed by persistent records, never process-local state."""
+    return {document.id: document for document in document_service.documents()}
 
 
 @router.post(
@@ -76,71 +65,9 @@ async def upload_document(
     # 3. Validate binary header magic bytes (%PDF-)
     await asyncio.to_thread(validate_pdf_magic_bytes, content)
 
-    # 4. Extract text and validate pages
-    pages, meta = await asyncio.to_thread(pdf_service.extract_text_from_bytes, content, filename=original_filename)
-    if not any(page.text.strip() for page in pages):
-        raise DocumentProcessingException("Document contains no extractable text. Scanned PDFs require OCR.")
-
-    # 5. Generate unique ID & persist file to disk
-    doc_id = str(uuid.uuid4())
-    safe_name = f"{doc_id}_{original_filename}"
-    storage_path = Path(settings.UPLOAD_DIRECTORY) / safe_name
-
-    try:
-        storage_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(storage_path, "wb") as f:
-            f.write(content)
-        logger.info("Persisted uploaded PDF to '%s'", storage_path)
-    except Exception as exc:
-        logger.error("Failed to persist file to disk: %s", str(exc))
-        raise DocumentProcessingException("Could not save document file to disk.")
-
-    # 5. Segment document into overlapping chunks with page metadata
-    chunks = chunking_service.chunk_extracted_pages(
-        doc_id=doc_id,
-        doc_name=original_filename,
-        pages=pages,
-    )
-
-    # 6. Generate vector embeddings and index in ChromaDB
-    chunk_texts = [c.content for c in chunks]
-    try:
-        if not chunks:
-            raise DocumentProcessingException("Document contains no searchable text chunks.")
-        embeddings = await embedding_service.embed_texts(chunk_texts)
-        await asyncio.to_thread(vector_store.add_chunks, chunks=chunks, embeddings=embeddings)
-    except Exception:
-        storage_path.unlink(missing_ok=True)
-        # Best-effort cleanup; a failed index write is never reported as success.
-        try:
-            await asyncio.to_thread(vector_store.delete_chunks_by_document, doc_id)
-        except Exception:
-            logger.error("Failed to clean up an interrupted upload.")
-        raise
-
-    # 7. Build summary description
-    summary = f"Indexed {len(chunks)} chunks across {meta['page_count']} pages ({meta['total_characters']} chars). Title: {meta['title']}."
-    if meta.get("is_scanned_warning"):
-        summary += " Warning: Document appears to have minimal extractable text."
-
-    # 8. Create and register DocumentItem
-    doc_item = DocumentItem(
-        id=doc_id,
-        filename=safe_name,
-        original_filename=original_filename,
-        file_size_bytes=len(content),
-        page_count=meta["page_count"],
-        chunk_count=len(chunks),
-        created_at=datetime.now(timezone.utc),
-        status="ready",
-        summary=summary,
-    )
-
-    _DOCUMENT_STORE[doc_id] = doc_item
-
+    document = await document_service.ingest(content, original_filename)
     return DocumentUploadResponse(
-        message="Document successfully processed, chunked, and indexed in vector store.",
-        document=doc_item,
+        message="Document successfully processed, chunked, and indexed in vector store.", document=document,
     )
 
 
@@ -152,7 +79,7 @@ async def upload_document(
     description="Returns metadata for all documents currently indexed in the application.",
 )
 async def list_documents() -> DocumentListResponse:
-    docs = list(_DOCUMENT_STORE.values())
+    docs = document_service.documents()
     return DocumentListResponse(total=len(docs), documents=docs)
 
 
@@ -164,7 +91,7 @@ async def list_documents() -> DocumentListResponse:
     description="Returns all indexed vector chunks and page positions for a specific document.",
 )
 async def get_document_chunks(doc_id: str) -> ChunkListResponse:
-    chunks = vector_store.get_chunks_by_document(doc_id)
+    chunks = await document_service.chunks(doc_id)
     return ChunkListResponse(total=len(chunks), doc_id=doc_id, chunks=chunks)
 
 
@@ -200,25 +127,21 @@ async def query_documents(payload: DocumentQueryRequest) -> DocumentQueryRespons
     description="Removes document from disk storage and purges vector embeddings from ChromaDB.",
 )
 async def delete_document(doc_id: str) -> DocumentDeleteResponse:
-    if doc_id not in _DOCUMENT_STORE:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Document with ID '{doc_id}' not found.",
-        )
-
-    doc_item = _DOCUMENT_STORE[doc_id]
-    file_path = Path(settings.UPLOAD_DIRECTORY) / doc_item.filename
-    await asyncio.to_thread(vector_store.delete_chunks_by_document, doc_id)
-    try:
-        file_path.unlink(missing_ok=True)
-    except OSError as exc:
-        raise DocumentProcessingException("Document vectors were removed, but file deletion failed. Retry deletion.") from exc
-    _DOCUMENT_STORE.pop(doc_id, None)
+    await document_service.delete(doc_id)
 
     return DocumentDeleteResponse(
         message="Document and associated vector embeddings purged successfully.",
         doc_id=doc_id,
     )
+
+
+@router.post(
+    "/{doc_id}/retry", response_model=DocumentUploadResponse,
+    dependencies=[Depends(rate_limit_upload_dependency)], summary="Retry Document Ingestion",
+)
+async def retry_document(doc_id: str) -> DocumentUploadResponse:
+    document = await document_service.retry(doc_id)
+    return DocumentUploadResponse(message="Document ingestion completed successfully.", document=document)
 
 
 @router.post(
@@ -314,7 +237,8 @@ async def compare_documents_endpoint(payload: DocumentCompareRequest) -> Documen
         )
 
     for d_id in payload.document_ids:
-        if d_id not in _DOCUMENT_STORE:
+        record = document_service.repository.get(d_id)
+        if record is None or record.document.status != "ready":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Document with ID '{d_id}' not found in registered corpus.",

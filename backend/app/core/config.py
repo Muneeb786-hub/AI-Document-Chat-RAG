@@ -31,6 +31,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def isolate_demo_storage(self):
+        # Relative storage paths have one meaning even when Uvicorn's cwd changes.
+        backend_directory = Path(__file__).resolve().parents[2]
+        for field in ("CHROMA_PERSIST_DIRECTORY", "UPLOAD_DIRECTORY"):
+            path = Path(getattr(self, field))
+            if not path.is_absolute():
+                path = backend_directory / path
+            setattr(self, field, str(path.resolve()))
         if self.APP_MODE == "demo":
             self.CHROMA_PERSIST_DIRECTORY = str(Path(self.CHROMA_PERSIST_DIRECTORY) / "demo")
             self.UPLOAD_DIRECTORY = str(Path(self.UPLOAD_DIRECTORY) / "demo")

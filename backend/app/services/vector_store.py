@@ -1,4 +1,5 @@
 import chromadb
+from chromadb.errors import NotFoundError
 import hashlib
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -147,10 +148,11 @@ class ChromaVectorStore:
             logger.error("Vector query failed (%s).", type(exc).__name__)
             raise VectorStoreException("Vector search failed.") from exc
 
-    def get_chunks_by_document(self, doc_id: str) -> List[DocumentChunk]:
+    def get_chunks_by_document(self, doc_id: str, collection_name: Optional[str] = None) -> List[DocumentChunk]:
         """Fetch all chunks belonging to a specific document ID."""
         try:
-            results = self.collection.get(
+            collection = self._collection(collection_name)
+            results = collection.get(
                 where={"doc_id": doc_id},
                 include=["documents", "metadatas"],
             )
@@ -177,14 +179,42 @@ class ChromaVectorStore:
             logger.error("Vector read failed (%s).", type(exc).__name__)
             raise VectorStoreException("Unable to read document chunks.") from exc
 
-    def delete_chunks_by_document(self, doc_id: str) -> None:
+    def delete_chunks_by_document(self, doc_id: str, collection_name: Optional[str] = None) -> None:
         """Purge all vector entries belonging to a specific document from ChromaDB."""
         try:
-            self.collection.delete(where={"doc_id": doc_id})
+            collection = self._collection(collection_name)
+            collection.delete(where={"doc_id": doc_id})
+            if self.count_document_chunks(doc_id, collection_name):
+                raise RuntimeError("Vector deletion verification failed")
             logger.info("Purged vector embeddings from ChromaDB for doc_id '%s'", doc_id)
+        except NotFoundError:
+            return  # An absent versioned collection has no vectors to delete.
         except Exception as exc:
             logger.error("Vector deletion failed (%s).", type(exc).__name__)
             raise VectorStoreException("Unable to delete document vectors. Please retry.") from exc
+
+
+    def _collection(self, name: Optional[str] = None):
+        return self.collection if name is None or name == self.COLLECTION_NAME else self.client.get_collection(name)
+
+    def count_document_chunks(self, doc_id: str, collection_name: Optional[str] = None) -> int:
+        try:
+            return len(self._collection(collection_name).get(where={"doc_id": doc_id}, include=[])["ids"])
+        except NotFoundError:
+            return 0
+        except Exception as exc:
+            raise VectorStoreException("Unable to verify document vectors.") from exc
+
+    def document_ids(self) -> set[str]:
+        """Enumerate only the current versioned collection for P0 metadata recovery."""
+        ids = set()
+        offset = 0
+        while True:
+            result = self.collection.get(limit=500, offset=offset, include=["metadatas"])
+            ids.update(meta["doc_id"] for meta in result["metadatas"])
+            if len(result["ids"]) < 500:
+                return ids
+            offset += 500
 
 
 vector_store = ChromaVectorStore()

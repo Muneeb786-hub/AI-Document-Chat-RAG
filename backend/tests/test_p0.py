@@ -25,7 +25,7 @@ from tests.conftest import AUTH_HEADERS, TEST_TOKEN
 PROTECTED_ROUTES = [
     ('GET', '/session'), ('GET', '/documents'), ('GET', '/documents/id/chunks'),
     ('POST', '/documents/upload'), ('DELETE', '/documents/id'),
-    ('POST', '/documents/sample'), ('POST', '/documents/query'),
+    ('POST', '/documents/sample'), ('POST', '/documents/query'), ('POST', '/documents/id/retry'),
     ('POST', '/documents/compare'), ('POST', '/chat/query'),
     ('POST', '/chat/stream'), ('POST', '/chat/extract'),
 ]
@@ -86,6 +86,8 @@ def chunk(score=0.1):
 
 @pytest.mark.asyncio
 async def test_threshold_does_not_force_an_irrelevant_match(monkeypatch):
+    from app.services.document_repository import document_repository
+    monkeypatch.setattr(document_repository, 'ready_ids', lambda index, candidates=None: ['test-doc'])
     monkeypatch.setattr(embedding_service, 'embed_query', AsyncMock(return_value=[1.0]))
     monkeypatch.setattr(vector_store, 'query_similar_chunks', lambda **_: [chunk()])
     chunks, context = await retrieval_service.retrieve_relevant_chunks('revenue', score_threshold=0.9)
@@ -177,15 +179,18 @@ def pdf_bytes(text='Actual document content for indexing.'):
     return data
 
 @pytest.mark.asyncio
-async def test_failed_upload_leaves_no_ready_document_or_file(monkeypatch):
+async def test_failed_upload_is_visible_and_retryable_without_ready_vectors(monkeypatch):
     before_docs = set(documents.get_document_store())
-    before_files = set(Path(settings.UPLOAD_DIRECTORY).glob('*'))
     monkeypatch.setattr(embedding_service, 'embed_texts', AsyncMock(side_effect=LLMServiceException('Provider unavailable.')))
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test', headers=AUTH_HEADERS) as client:
         response = await client.post('/api/v1/documents/upload', files={'file': ('failed.pdf', pdf_bytes(), 'application/pdf')})
         assert response.status_code == 502
-    assert set(documents.get_document_store()) == before_docs
-    assert set(Path(settings.UPLOAD_DIRECTORY).glob('*')) == before_files
+    new_ids = set(documents.get_document_store()) - before_docs
+    assert len(new_ids) == 1
+    failed = documents.get_document_store()[new_ids.pop()]
+    assert failed.status == 'error' and failed.can_retry and not failed.searchable
+    assert (Path(settings.UPLOAD_DIRECTORY) / failed.filename).exists()
+    assert vector_store.get_chunks_by_document(failed.id) == []
 
 @pytest.mark.asyncio
 async def test_blank_pdf_is_not_ready():

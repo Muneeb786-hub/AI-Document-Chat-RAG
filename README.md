@@ -28,7 +28,7 @@ lexical retrieval and displays real excerpts without AI generation. Workspace ac
 - Explicit demo sample loader; the generated sample contains illustrative Transformer excerpts,
   not a copy of the original research paper.
 
-Document metadata persistence, per-user authorization, OCR, claim-level citation verification,
+Per-user authorization, OCR, claim-level citation verification,
 retrieval evaluation and a deployment pipeline remain follow-up work. See the security and deployment
 notes below before using customer documents.
 
@@ -235,8 +235,9 @@ Legacy `document_chunks` collections are left untouched and are not searched by 
 older versions could mix real and hash-generated embeddings. Re-upload source PDFs into the new
 model/dimension-specific collection. No destructive migration is performed.
 
-Document metadata is still process-local. Restart recovery, durable ingestion jobs, and multi-worker
-metadata consistency remain P1 work. Run one backend process for now. Existing Docker volumes created
+Document metadata now persists in SQLite alongside Chroma. Startup recovers interrupted ingestion
+and deletion; failed sources are retained for explicit Retry or Delete. Run one backend process per
+storage directory; an OS lock prevents concurrent writers. See [Document lifecycle](docs/document-lifecycle.md). Existing Docker volumes created
 by root may need ownership adjusted for the new non-root backend user before deployment.
 
 ---
@@ -251,6 +252,7 @@ by root may need ownership adjusted for the new non-root backend user before dep
 | `POST` | `/api/v1/documents/compare` | Execute cross-document comparative analysis across multiple selected documents |
 | `GET` | `/api/v1/documents` | List all indexed documents with page counts and chunk statistics |
 | `GET` | `/api/v1/documents/{doc_id}/chunks` | Inspect raw text chunks and page numbers for a document |
+| `POST` | `/api/v1/documents/{doc_id}/retry` | Retry failed ingestion or rebuild a document for the configured index |
 | `DELETE`| `/api/v1/documents/{doc_id}` | Delete PDF file from disk and purge vector embeddings from ChromaDB |
 
 ### Semantic Retrieval, RAG Chat & Structured Extraction
@@ -331,5 +333,15 @@ npm run build
 
 Tests isolate storage and clear provider credentials. Security regressions cover anonymous access,
 provider outages, partial streams, strict thresholds, malformed extraction, failed uploads/deletions,
-request limits, SSE byte fragmentation, and export escaping. The five frontend Node tests exercise
+request limits, SSE byte fragmentation, and export escaping. The frontend Node tests exercise
 the API client, SSE parser and print exporter; they are not browser component coverage.
+
+## Persistent documents and recovery
+
+Metadata lives at `CHROMA_PERSIST_DIRECTORY/documents.sqlite3` and is persisted in the existing Docker
+volume. Processing and deleting documents are excluded from retrieval. Complete failed uploads remain
+in the library with Retry/Delete actions. Deletion is idempotent and resumes after a restart. Existing
+P0 sources and matching versioned vectors can be recovered without another embedding request.
+
+See [Document lifecycle and backup procedure](docs/document-lifecycle.md) for states, integrity checks,
+model changes, retained failed sources, crash recovery and the single-writer deployment requirement.

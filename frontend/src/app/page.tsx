@@ -32,6 +32,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     handleUpload,
     handleLoadSample,
     handleDelete,
+    handleRetry,
   } = useDocuments();
 
   const [ragSettings, setRagSettings] = useState<RAGSettings>(DEFAULT_RAG_SETTINGS);
@@ -125,6 +126,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
             setIsInspectorOpen(true);
           }}
           onDelete={handleDelete}
+          onRetry={handleRetry}
           onCompareSelected={handleCompareSelected}
         />
 
@@ -158,7 +160,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
         {isInspectorOpen && (
           <aside className="absolute inset-y-0 right-0 z-30 w-80 max-w-[90vw] md:w-96 lg:static shrink-0 h-full transition-all duration-300">
             <DocumentViewer
-              key={activePreviewDoc?.id || "empty"}
+              key={`${activePreviewDoc?.id || "empty"}:${activePreviewDoc?.status || "empty"}:${activePreviewDoc?.chunk_count || 0}`}
               demoMode={demoMode}
               document={activePreviewDoc}
               activeCitation={activeCitation}

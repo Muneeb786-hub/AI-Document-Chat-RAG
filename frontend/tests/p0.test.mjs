@@ -65,3 +65,17 @@ test('invalid workspace token is surfaced to the login form', async () => {
   const api = load('../src/lib/api.ts', { fetch: async () => new Response(JSON.stringify({ detail: 'A valid workspace access token is required.' }), { status: 401 }) });
   await assert.rejects(api.fetchWorkspaceSession(), /valid workspace access token/);
 });
+
+
+test('ingestion retry keeps authorization and surfaces failures without a replacement document', async () => {
+  const calls = [];
+  const api = load('../src/lib/api.ts', { fetch: async (url, init) => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify({ error: { message: 'Ingestion could not complete.' } }), { status: 503 });
+  } });
+  api.setWorkspaceToken('test-workspace');
+  await assert.rejects(api.retryDocumentApi('doc-id'), /Ingestion could not complete/);
+  assert(calls[0].url.endsWith('/api/v1/documents/doc-id/retry'));
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.headers.get('Authorization'), 'Bearer test-workspace');
+});

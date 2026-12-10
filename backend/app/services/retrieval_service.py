@@ -1,9 +1,11 @@
+import asyncio
 from typing import List, Optional, Tuple
 from app.core.config import settings
 from app.core.logging import logger
 from app.models.schemas import DocumentChunk
 from app.services.embedding_service import embedding_service
 from app.services.vector_store import vector_store
+from app.services.document_repository import document_repository
 
 
 class RetrievalService:
@@ -68,19 +70,26 @@ class RetrievalService:
 
         logger.info("Executing retrieval (top_k=%d, selected_documents=%s)", k, len(document_ids) if document_ids is not None else "all")
 
+        eligible_ids = document_repository.ready_ids(vector_store.COLLECTION_NAME, document_ids)
+        if not eligible_ids:
+            return [], ""
+
         # 1. Generate query embedding
         query_embedding = await embedding_service.embed_query(query_str)
 
         # 2. Query ChromaDB vector index
-        raw_chunks = vector_store.query_similar_chunks(
+        raw_chunks = await asyncio.to_thread(vector_store.query_similar_chunks,
             query_embedding=query_embedding,
-            doc_ids=document_ids,
+            doc_ids=eligible_ids,
             top_k=k,
         )
 
         # 3. Apply score thresholding (if specified > 0.0)
+        still_ready = set(document_repository.ready_ids(vector_store.COLLECTION_NAME, [chunk.doc_id for chunk in raw_chunks]))
         filtered_chunks: List[DocumentChunk] = []
         for chunk in raw_chunks:
+            if chunk.doc_id not in still_ready:
+                continue
             if min_score > 0.0 and chunk.similarity_score is not None:
                 if chunk.similarity_score < min_score:
                     continue

@@ -24,8 +24,9 @@ async def test_readiness_check_endpoint():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test", headers=AUTH_HEADERS) as client:
         response = await client.get(f"{settings.API_V1_STR}/ready")
-        assert response.status_code == 200
         data = response.json()
+        assert response.status_code == (200 if data["status"] == "ready" else 503)
         assert "status" in data
         assert "storage" in data
         assert "model_config" in data
+        assert data["storage"]["metadata_database_ready"] is True

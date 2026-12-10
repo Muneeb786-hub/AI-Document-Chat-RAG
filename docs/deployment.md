@@ -19,9 +19,13 @@ Persistent named volumes store source PDFs and Chroma data. Demo mode appends `d
 path. Legacy vector collections are retained but quarantined because they may contain incompatible
 fallback vectors; re-upload source PDFs into the versioned index.
 
-Document metadata and rate-limit state are currently process-local: use a single backend process.
-Metadata recovery, shared limiter state, backup/restore automation and a deployment pipeline are P1/P2.
-Healthchecks establish liveness, not retrieval accuracy or provider availability. No production
+Document metadata persists in SQLite within the Chroma volume. Startup reconciles incomplete
+operations before serving requests. Use a single backend process: an OS workspace lock rejects a
+second writer, and rate-limit state is still process-local. Shared workers, backup automation and a
+deployment pipeline remain follow-up work. See `document-lifecycle.md` for coordinated backup/restore.
+Relative storage paths always resolve from the backend directory; absolute Docker paths are unchanged.
+Container healthchecks establish liveness. `/api/v1/ready` also checks metadata access and returns 503
+when storage is unavailable; it does not establish retrieval accuracy or provider availability. No production
 rollout is authorized by local code changes alone.
 
 When running Uvicorn directly, use `--no-proxy-headers`; only enable proxy header processing with an

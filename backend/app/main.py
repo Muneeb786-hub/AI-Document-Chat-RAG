@@ -10,6 +10,8 @@ from app.core.exceptions import AppException
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.request_guard import RequestGuardMiddleware
 from app.api.v1.api import api_router
+from app.core.workspace_lock import WorkspaceLock
+from app.services.document_service import document_service
 
 
 @asynccontextmanager
@@ -19,7 +21,9 @@ async def lifespan(app: FastAPI):
     settings.validate_runtime()
     settings.ensure_directories()
     logger.info("Storage directories initialized: %s | %s", settings.UPLOAD_DIRECTORY, settings.CHROMA_PERSIST_DIRECTORY)
-    yield
+    with WorkspaceLock(settings.CHROMA_PERSIST_DIRECTORY):
+        await document_service.recover()
+        yield
     logger.info("Shutting down %s cleanly.", settings.PROJECT_NAME)
 
 

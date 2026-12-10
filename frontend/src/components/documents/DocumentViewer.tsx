@@ -17,17 +17,19 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
   const [extracting, setExtracting] = useState(false);
   const [copied, setCopied] = useState(false);
   const docId = document?.id;
+  const status = document?.status;
   useEffect(() => {
-    if (!docId) return;
+    if (!docId || status !== 'ready') return;
     let active = true;
     fetchDocumentChunks(docId)
       .then(data => { if (active) setChunks(data.chunks); })
       .catch(err => { if (active) setError(err instanceof Error ? err.message : 'Unable to load source text.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [docId]);
+  }, [docId, status]);
 
   if (!document) return <div className="h-full border-l border-slate-800 p-6 text-sm text-slate-400">Select a document to inspect its indexed source text.</div>;
+  if (document.status !== 'ready') return <div className="h-full border-l border-slate-800 p-6 text-sm text-amber-200"><p>Document status: {document.status}</p><p>{document.error_message || 'Source inspection is available after ingestion completes.'}</p><button onClick={onClose} className="mt-4 underline">Close inspector</button></div>;
   const selectedPage = activeCitation?.doc_id === document.id ? activeCitation.page_number : null;
   const visibleChunks = selectedPage && tab === 'pages' ? chunks.filter(chunk => chunk.page_number === selectedPage) : chunks;
   const json = extracted || { document_id: document.id, filename: document.original_filename, page_count: document.page_count, chunk_count: document.chunk_count, status: document.status };

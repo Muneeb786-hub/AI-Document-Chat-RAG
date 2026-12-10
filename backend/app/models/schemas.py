@@ -20,7 +20,10 @@ class DocumentItem(BaseModel):
     page_count: int = Field(..., description="Total number of pages extracted")
     chunk_count: int = Field(default=0, description="Total vector chunks generated")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="Ingestion timestamp")
-    status: str = Field(default="ready", description="Processing status: 'processing', 'ready', or 'error'")
+    status: Literal["processing", "ready", "error", "deleting", "deleted"] = "ready"
+    content_sha256: Optional[str] = None
+    searchable: bool = False
+    can_retry: bool = False
     error_message: Optional[str] = Field(default=None, description="Error details if processing failed")
     summary: Optional[str] = Field(default=None, description="Brief summary or metadata preview")
 

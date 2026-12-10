@@ -26,6 +26,7 @@ interface DocumentListProps {
   onClearAll: () => void;
   onSelectPreview: (doc: DocumentItem) => void;
   onDelete: (id: string) => Promise<void>;
+  onRetry: (id: string) => Promise<void>;
   onCompareSelected?: () => void;
 }
 
@@ -38,6 +39,7 @@ export function DocumentList({
   onClearAll,
   onSelectPreview,
   onDelete,
+  onRetry,
   onCompareSelected,
 }: DocumentListProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -138,6 +140,8 @@ export function DocumentList({
                     <button
                       type="button"
                       className="mt-0.5 text-slate-400 hover:text-indigo-400 transition-colors"
+                      disabled={doc.searchable === false}
+                      aria-pressed={isSelected}
                       title={isSelected ? 'Deselect from RAG query' : 'Include in RAG query'}
                     >
                       {isSelected ? (
@@ -165,9 +169,10 @@ export function DocumentList({
                     </div>
                   </div>
 
-                  {/* Actions: Preview & Delete */}
+                  {/* Document actions */}
                   <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 transition-opacity">
                     <button
+                      disabled={doc.status !== "ready"}
                       onClick={() => onSelectPreview(doc)}
                       className={`p-1.5 rounded-lg border text-slate-400 hover:text-cyan-400 hover:bg-cyan-500/10 transition-colors ${
                         isPreviewing
@@ -179,10 +184,16 @@ export function DocumentList({
                       <Eye className="w-3.5 h-3.5" />
                     </button>
 
+                    {doc.can_retry && <button
+                      onClick={() => onRetry(doc.id)}
+                      className="p-1.5 rounded-lg text-amber-300 hover:bg-amber-500/10"
+                      title="Retry Ingestion"
+                    >Retry</button>}
                     <button
+                      disabled={doc.status === 'processing'}
                       onClick={() => onDelete(doc.id)}
                       className="p-1.5 rounded-lg border border-transparent hover:border-red-500/20 text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                      title="Delete Document"
+                      title={doc.status === "deleting" ? "Retry Deletion" : "Delete Document"}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -195,11 +206,12 @@ export function DocumentList({
                     <Calendar className="w-3 h-3 text-slate-600" />
                     <span>{formatTimeAgo(doc.created_at)}</span>
                   </span>
-                  <span className="flex items-center text-emerald-400 space-x-1">
+                  <span className={`flex items-center space-x-1 ${doc.searchable ? "text-emerald-400" : "text-amber-300"}`}>
                     <FileCheck2 className="w-3 h-3" />
-                    <span>ChromaDB Indexed</span>
+                    <span>{doc.status === "ready" ? (doc.searchable ? "Ready" : "Rebuild index") : doc.status}</span>
                   </span>
                 </div>
+                {doc.error_message && <p className="mt-2 text-xs text-amber-200">{doc.error_message}</p>}
               </div>
             );
           })

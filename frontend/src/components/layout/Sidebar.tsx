@@ -25,6 +25,7 @@ interface SidebarProps {
   onClearAll: () => void;
   onSelectPreview: (doc: DocumentItem) => void;
   onDelete: (id: string) => Promise<void>;
+  onRetry: (id: string) => Promise<void>;
   onCompareSelected?: () => void;
 }
 
@@ -42,6 +43,7 @@ export function Sidebar({
   onClearAll,
   onSelectPreview,
   onDelete,
+  onRetry,
   onCompareSelected,
 }: SidebarProps) {
   if (!isOpen) {
@@ -113,6 +115,7 @@ export function Sidebar({
           onClearAll={onClearAll}
           onSelectPreview={onSelectPreview}
           onDelete={onDelete}
+          onRetry={onRetry}
           onCompareSelected={onCompareSelected}
         />
       </div>

@@ -43,6 +43,9 @@ def sanitize_filename(filename: str) -> str:
     sanitized = re.sub(r"[^a-zA-Z0-9_.-]", "_", base_name)
     if not sanitized or sanitized.replace(".", "") == "":
         return "document.pdf"
+    if len(sanitized) > 180:
+        suffix = Path(sanitized).suffix[:16]
+        sanitized = sanitized[:180 - len(suffix)] + suffix
     return sanitized
 
 

@@ -50,6 +50,9 @@ export async function uploadPdf(file: File): Promise<DocumentItem> {
 export async function loadSampleDocumentApi(): Promise<DocumentItem> {
   return (await request<{ document: DocumentItem }>('/api/v1/documents/sample', { method: 'POST' })).document;
 }
+export async function retryDocumentApi(docId: string): Promise<DocumentItem> {
+  return (await request<{ document: DocumentItem }>(`/api/v1/documents/${encodeURIComponent(docId)}/retry`, { method: 'POST' })).document;
+}
 export async function deleteDocumentApi(docId: string): Promise<void> {
   await request(`/api/v1/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' });
 }
