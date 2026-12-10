@@ -22,14 +22,15 @@ It redirects both storage paths into a temporary directory before importing appl
 It clears the provider key, generates a temporary workspace token and never opens existing user storage.
 It writes only metrics and case IDs, not credentials, prompts or answers. No dependencies are added.
 
-Tests require all gold evidence to be retrieved within two results, using threshold 0.1.
-The CLI defaults to top-k 2 and
-threshold 0.1; use `--top-k` and `--threshold` to compare configurations. These are explicit benchmark
-settings, not changes to the application's production defaults. The report also exposes recall
-at rank one: the demo lexical retriever currently ranks the wrong same-named operations document
-first for the Lyra retention question. This known ranking limitation is visible rather than
-changing the gold answer or claiming perfect first-result accuracy. Missing-fact cases may retrieve
-related text: retrieval overlap alone does not prove answerability.
+Tests require the supporting passage at rank one for every single-fact question, including Lyra,
+and within two results for the two-document comparison, using threshold 0.1. The CLI defaults to
+top-k 2 and threshold 0.1; use `--top-k` and `--threshold` to compare configurations. These are explicit
+benchmark settings, not changes to the application's production defaults. The report records the
+ranking version and lexical weight alongside the embedding configuration. Exact query coverage
+reranking resolves the previous Lyra/Orion inversion without changing gold answers or cosine scores.
+Recall at rank one remains 0.5 for the comparison because one passage cannot cover two documents;
+it should not be interpreted as single-answer accuracy. Missing-fact cases may retrieve related text:
+retrieval overlap alone does not prove answerability.
 
 Answer-path tests replace only generation with clearly scripted responses. They check that expected
 answers and refusals pass through the real pipeline and citations. A separate test verifies that

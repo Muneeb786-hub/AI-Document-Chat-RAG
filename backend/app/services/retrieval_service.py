@@ -7,6 +7,7 @@ from app.services.embedding_service import embedding_service
 from app.services.vector_store import vector_store
 from app.services.document_repository import document_repository
 from app.services.citation_service import citation_service
+from app.services.ranking_service import rerank_chunks
 
 
 class RetrievalService:
@@ -41,7 +42,7 @@ class RetrievalService:
 
         Returns:
             Tuple containing:
-            - Filtered list of DocumentChunk instances ordered by similarity.
+            - Filtered list of DocumentChunk instances ordered by hybrid relevance.
             - Formatted context string ready for LLM prompt injection.
         """
         query_str = query.strip()
@@ -62,24 +63,30 @@ class RetrievalService:
         # 1. Generate query embedding
         query_embedding = await embedding_service.embed_query(query_str)
 
-        # 2. Query ChromaDB vector index
+        # 2. Retrieve a bounded candidate pool before applying the requested result limit.
+        candidate_k = max(k, min(80, k * 4))
+        # All candidates remain scoped to durable, ready documents in this index.
         raw_chunks = await asyncio.to_thread(vector_store.query_similar_chunks,
             query_embedding=query_embedding,
             doc_ids=eligible_ids,
-            top_k=k,
+            top_k=candidate_k,
         )
 
         # 3. Apply score thresholding (if specified > 0.0)
         still_ready = set(document_repository.ready_ids(vector_store.COLLECTION_NAME, [chunk.doc_id for chunk in raw_chunks]))
         filtered_chunks: List[DocumentChunk] = []
         for chunk in raw_chunks:
-            if chunk.doc_id not in still_ready:
+            if chunk.doc_id not in still_ready or chunk.doc_id not in eligible_ids:
                 continue
             if chunk.similarity_score is None or not min_score <= chunk.similarity_score <= 1.0:
                 continue
             filtered_chunks.append(chunk)
 
-        # 4. Format context blocks
+        # 4. Exact query terms can distinguish near-identical policy documents.
+        # Thresholds still use the original cosine score; reranking never revives rejected evidence.
+        filtered_chunks = rerank_chunks(query_str, filtered_chunks)[:k]
+
+        # 5. Format context blocks
         formatted_context = self.format_context_blocks(filtered_chunks, query_str)
 
         logger.info("Retrieved %d relevant chunks for query.", len(filtered_chunks))

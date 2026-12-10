@@ -54,7 +54,7 @@ async def test_benchmark_retrieval_and_scripted_answer_contract(benchmark, monke
     cases, pages, _ = benchmark
     case = next(c for c in cases if c['id'] == case_id)
     # Real PDFs, lifecycle, SQLite eligibility, lexical embeddings, Chroma, chunker and snippets.
-    top_k = 2
+    top_k = 1 if len(case['claims']) <= 1 else 2
     chunks, _ = await retrieval_service.retrieve_relevant_chunks(
         case['question'], case['document_ids'], top_k=top_k, score_threshold=0.1)
     if case['claims']:
@@ -197,3 +197,23 @@ async def test_live_report_counts_provider_errors_as_failures_without_exposing_d
     assert report['quality']['passed'] < 1
     assert report['generation_model'] == settings.OPENAI_MODEL
     assert 'synthetic-private-provider-detail' not in json.dumps(report)
+
+
+@pytest.mark.asyncio
+async def test_lyra_ranks_first_after_reopen_independent_of_selected_document_order(benchmark, monkeypatch):
+    from app.services import retrieval_service as module
+    cases, _, service = benchmark
+    case = next(c for c in cases if c['id'] == 'lyra-retention')
+    before = {d.id: d.model_dump() for d in service.documents()}
+    reopened = DocumentService(DocumentRepository(service.repository.database_path), service.upload_directory,
+                               vectors=service.vectors, embeddings=service.embeddings)
+    await reopened.recover()
+    monkeypatch.setattr(module, 'document_repository', reopened.repository)
+    for selection in [case['document_ids'], list(reversed(case['document_ids']))]:
+        result, _ = await retrieval_service.retrieve_relevant_chunks(
+            case['question'], selection, top_k=1, score_threshold=0.1)
+        assert len(result) == 1 and evidence_recall(case, result) == 1
+        citation = citation_service.generate_grounded_citations(result)[0]
+        assert citation.doc_id == case['claims'][0]['evidence'][0]['document_id']
+        assert '30 days' in citation.snippet and citation.label == 'S1'
+    assert {d.id: d.model_dump() for d in reopened.documents()} == before

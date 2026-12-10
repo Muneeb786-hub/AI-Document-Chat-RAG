@@ -14,6 +14,7 @@ async def evaluate(mode, top_k, threshold):
     # Imports follow CLI environment isolation so application singletons cannot open user storage.
     from app.core.config import settings
     from app.services.chunking_service import CHUNKING_VERSION
+    from app.services.ranking_service import RANKING_VERSION, LEXICAL_WEIGHT
     from app.services.document_service import document_service
     from app.services.retrieval_service import retrieval_service
     from app.services.rag_service import rag_service
@@ -40,7 +41,8 @@ async def evaluate(mode, top_k, threshold):
         results.append(result)
     recalls = [r['evidence_recall'] for r in results if r['evidence_recall'] is not None]
     report = {'dataset_version': dataset['version'], 'mode': mode, 'top_k': top_k,
-              'threshold': threshold, 'chunking_version': CHUNKING_VERSION,
+              'threshold': threshold, 'ranking_version': RANKING_VERSION, 'lexical_weight': LEXICAL_WEIGHT,
+              'chunking_version': CHUNKING_VERSION,
               'chunk_size': settings.CHUNK_SIZE, 'chunk_overlap': settings.CHUNK_OVERLAP,
               'embedding_dimensions': settings.EMBEDDING_DIMENSION, 'embedding_model': settings.EMBEDDING_MODEL if mode == 'live' else 'demo-lexical-v1',
               'generation_model': settings.OPENAI_MODEL if mode == 'live' else None,

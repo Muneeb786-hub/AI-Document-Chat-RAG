@@ -44,6 +44,24 @@ scores are excluded; threshold rejection never falls back to an irrelevant match
 should be reviewed because the old distance rescaling overstated similarity. A retrieval score is
 not an answer confidence or a probability of correctness.
 
+### Ranking
+
+After vector search, the service reranks a bounded pool of up to four times the requested result
+count (capped at 80 candidates for API requests), then returns the requested top-k. Query coverage
+uses unique normalized Unicode terms from source content, excluding common question words.
+Terms appearing in fewer eligible candidate passages receive more weight. The internal ordering
+score is `cosine_similarity + 0.35 * weighted_query_coverage`; exact identifiers can distinguish
+otherwise similar policies. Repetition and filenames cannot add coverage. A deterministic source
+key resolves ties. Semantic matches without exact words remain eligible.
+
+Scope, active-index readiness, concurrent-deletion checks and the original cosine threshold are
+applied before reranking. A lexical boost cannot restore a rejected passage. Returned similarity
+scores remain cosine scores and need not be descending in the final hybrid order. Reranking changes
+neither source text nor offsets and requires no re-embedding, schema migration or document rebuild.
+This bounded candidate reranker is not full-corpus lexical search or semantic entailment; evidence
+outside the vector candidate pool can still be missed. Live-provider ranking quality needs separate
+evaluation. Ranking parameters are recorded in evaluation reports.
+
 The persistent metadata eligibility checks remain in place: only ready documents in the active
 collection are searched, and results are checked again for concurrent deletion.
 
