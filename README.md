@@ -1,363 +1,145 @@
-# AI Document Chat (RAG) 🚀
+# Document retrieval workspace
 
-[![Next.js](https://img.shields.io/badge/Frontend-Next.js%2016-black?logo=next.js)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?logo=typescript)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python)](https://www.python.org/)
-[![ChromaDB](https://img.shields.io/badge/Vector_DB-ChromaDB-FF4F00)](https://www.trychroma.com/)
-[![OpenAI](https://img.shields.io/badge/LLM-GPT--4o--mini-412991?logo=openai)](https://openai.com/)
-[![Pytest](https://img.shields.io/badge/Tests-Pytest-blue?logo=pytest)](https://docs.pytest.org/)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker)](https://www.docker.com/)
+[![Test and build](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml/badge.svg?branch=fix/document-persistence)](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml)
 
-A single-workspace PDF retrieval application using Next.js 16, FastAPI, ChromaDB and OpenAI.
-Live mode streams responses with validated source labels and exact excerpt references. Explicit demo mode uses isolated
-lexical retrieval and displays real excerpts without AI generation. Workspace access requires a token.
+A PDF knowledge workspace built with **Next.js 16, React 19, FastAPI, SQLite and ChromaDB**.
+It demonstrates durable document ingestion, scoped retrieval, inspectable source references and
+failure-safe streaming—not just a chat interface around an upload button.
 
-## Current features
+**Portfolio scope:** a tested single-workspace application. Everyone holding its access token shares
+access to the same corpus. This is not a deployed multi-tenant enterprise service.
 
-- PDF upload, page text extraction, chunking and vector indexing.
-- Document-scoped retrieval and streaming chat, with visible failures and no automatic mock fallback.
-- Source inspector showing actual indexed text, exact source ranges and citation highlights.
-- Structured extraction validated against a schema in live mode.
-- Comparative summaries through the API; comparison matrices are not implemented.
-- Markdown, JSON and escaped print exports; keyboard command palette and theme controls.
-- Top-k, threshold and temperature controls; hybrid search is explicitly unavailable.
-- Measured duration and first-token latency; no synthetic confidence or throughput scores.
-- Explicit demo sample loader; the generated sample contains illustrative Transformer excerpts,
-  not a copy of the original research paper.
+![Demo workspace with a real retrieved source excerpt](docs/screenshots/workspace-desktop.png)
 
-Per-user authorization, OCR, semantic claim verification,
-retrieval evaluation and a deployment pipeline remain follow-up work. See the security and deployment
-notes below before using customer documents.
+*Actual local demo-mode capture using a synthetic policy PDF. Demo answers are literal retrieved
+excerpts, not generated model answers. No customer documents or provider keys are used.*
 
-## Security scope
+## What works
 
-All document and chat endpoints require a workspace Bearer token, including demo mode.
-Public health/readiness probes contain no document content. Upload request bodies and PDF expansion
-are bounded. Print export escapes source content. Proxy headers are disabled by default.
+- Upload PDFs, retain source files and SQLite metadata, and index page-aware source spans in Chroma.
+- Recover interrupted ingestion/deletion, retry failed documents and explicitly rebuild older indexes.
+- Restrict retrieval to selected ready documents and recheck results against concurrent deletion.
+- Rerank a bounded vector candidate pool using exact query coverage; retain original cosine scores.
+- Inspect exact page-relative Unicode offsets and highlighted snippets through stable source labels.
+- Stream live-provider answers with source-reference validation; surface outages and incomplete streams.
+- Use isolated **demo mode** for lexical retrieval and quoted excerpts with no provider calls.
+- Export Markdown, JSON or escaped print output; use keyboard upload and source-inspector navigation.
+- Diagnose failures with server request IDs and bounded local service timing/outcome logs.
+- Back up/restore an offline workspace and optionally bind snapshots to a verified release identity.
 
-These controls do not establish enterprise tenancy, comprehensive DLP, PDF malware detection,
-or guaranteed prompt-injection prevention. See `docs/security.md` for the current threat model.
+Live mode also supports schema-validated structured extraction and comparative summaries. Comparison
+matrices, OCR, per-user ownership and semantic claim verification are **not implemented**. Reference
+validation identifies supplied sources; it does not prove that a claim follows from them.
 
----
+## Try it without provider costs
 
-## 🏛 Architecture & Data Pipeline
+Prerequisites: Docker Desktop/Engine with Compose. Local development and CI use Python 3.12 and Node 22.
+These commands use demo mode and standard local containers; they do not provision cloud resources.
+
+```sh
+git clone --branch fix/document-persistence https://github.com/Muneeb786-hub/AI-Document-Chat-RAG.git
+cd AI-Document-Chat-RAG
+export APP_MODE=demo
+export OPENAI_API_KEY=
+export WORKSPACE_ACCESS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+docker compose up --build -d --wait --wait-timeout 180
+```
+
+Open **http://localhost:3002** and enter the token from your local shell. Keep it private; do not put it
+in a URL, screenshot, browser storage or `NEXT_PUBLIC_` variable. Token access is memory-only and
+clears on reload. The API is at **http://localhost:8008**; both Compose ports bind to loopback.
+
+Upload a text PDF or load the synthetic sample through the sidebar. Ask a question and select a source
+label to inspect its exact excerpt. Follow the [five-minute demo walkthrough](docs/demo-walkthrough.md).
+
+```sh
+docker compose down
+```
+
+Named volumes persist. **Do not use `down --volumes` on valuable data.** Startup requires a token even
+in demo mode. Live mode requires deliberate `APP_MODE=live` configuration and an OpenAI key; it can
+incur provider charges and is not needed for the portfolio demo. Set the browser-reachable API URL
+before building the frontend. See [deployment and restore instructions](docs/deployment.md).
+
+## Inspect the evidence
+
+![Exact source highlighting in the desktop inspector](docs/screenshots/citation-desktop.png)
+
+The inspector shows indexed extracted text, not a rendering of the original PDF. Offsets are Unicode
+code points in extracted page text, with an exclusive end. Legacy indexes require an explicit rebuild;
+the application does not silently regenerate embeddings on startup.
+
+[All screenshots and capture instructions](docs/screenshots/README.md) ·
+[Narrow-width capture](docs/screenshots/citation-narrow.png) ·
+[Final technical audit and remaining risks](docs/final-technical-audit.md)
+
+## Architecture and engineering decisions
 
 ```mermaid
-flowchart TD
-    subgraph Client["Next.js 16 Client Workspace"]
-        UI["Split-Pane Chat & Document Library"]
-        Hook["useChatStream Hook (SSE Client)"]
-        Inspector["Citation Grounding Inspector"]
-        UI --> Hook
-        UI --> Inspector
-    end
-
-    subgraph API["FastAPI Application Layer"]
-        Router["API v1 Endpoints (/upload, /query, /chat/stream)"]
-        PDFSvc["PyMuPDF Extraction Service"]
-        ChunkSvc["Recursive Sliding-Window Chunker"]
-        RAGSvc["RAG Orchestrator & Prompt Assembler"]
-        CitSvc["Citation Mapping Service"]
-        
-        Router --> PDFSvc
-        PDFSvc --> ChunkSvc
-        Router --> RAGSvc
-        RAGSvc --> CitSvc
-    end
-
-    subgraph Providers["Decoupled AI Providers"]
-        EmbedInterface["BaseEmbeddingService"]
-        OpenAIEmbed["OpenAI text-embedding-3-small"]
-        LLMInterface["BaseLLMService"]
-        OpenAILLM["OpenAI GPT-4o-mini Streaming"]
-        
-        EmbedInterface --> OpenAIEmbed
-        LLMInterface --> OpenAILLM
-    end
-
-    subgraph Storage["Persistent Data Tier"]
-        ChromaStore["ChromaDB Vector Store (Cosine Space)"]
-        DiskStore["File Storage (data/uploads)"]
-    end
-
-    ChunkSvc --> EmbedInterface
-    EmbedInterface --> ChromaStore
-    RAGSvc --> ChromaStore
-    RAGSvc --> LLMInterface
-    LLMInterface -->|SSE Tokens| Hook
+flowchart LR
+  Browser[Next.js workspace] -->|Bearer token / HTTP and SSE| API[FastAPI]
+  API --> Journal[SQLite lifecycle journal]
+  API --> Files[Persistent source PDFs]
+  API --> Extract[PyMuPDF page text and bounded chunks]
+  Extract --> Embed[Explicit demo or live embeddings]
+  Embed --> Vectors[Persistent Chroma index]
+  Vectors --> Scope[Ready-document checks and reranking]
+  Scope --> Sources[Exact excerpts and source labels]
+  Sources --> Output[Demo quotations or live generation]
+  Output --> Browser
 ```
 
----
+| Decision | Why it matters | Evidence |
+| --- | --- | --- |
+| SQLite lifecycle journal plus source files | Documents survive process restarts; failed operations remain visible | [Document lifecycle](docs/document-lifecycle.md) |
+| Versioned embedding/chunk collections | Incompatible or legacy indexes cannot masquerade as current evidence | [Retrieval contract](docs/retrieval.md) |
+| Exact source spans, not prefix guessing | Repeated passages and Unicode retain accurate coordinates | [Chunker](backend/app/services/chunking_service.py) |
+| Explicit live/demo separation | Provider errors cannot become fake successful answers | [RAG service](backend/app/services/rag_service.py) |
+| Single writer and scoped eligibility | Recovery and deletion preserve a consistent searchable corpus | [Workspace lock](backend/app/core/workspace_lock.py) |
+| Clean-checkout release manifests | Bind review and test evidence to a specific source state | [Release provenance](docs/p5-roadmap.md) |
 
-## 🛠 Tech Stack
+[Architecture](docs/architecture.md) · [Threat model](docs/security.md) ·
+[Access-model decision](docs/access-model.md) · [Operational diagnostics](docs/p3-roadmap.md)
 
-| Layer | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Frontend** | [Next.js 16](https://nextjs.org/) (React 19, TypeScript) | Modern split-pane workspace, App Router, responsive state management |
-| **Styling** | [Tailwind CSS](https://tailwindcss.com/) | Custom dark-slate theme (`#090d16`), responsive drawer navigation |
-| **Backend** | [FastAPI](https://fastapi.tiangolo.com/) (Python 3.11) | High-concurrency async web framework with Pydantic v2 validation |
-| **PDF Extraction**| [PyMuPDF / fitz](https://pymupdf.readthedocs.io/) | High-speed page-by-page document parsing and text cleaning |
-| **Vector DB** | [ChromaDB](https://www.trychroma.com/) | Embedded vector store with persistent cosine similarity indexing |
-| **Embeddings** | OpenAI / Explicit Demo Lexical Search | 1536-dimensional embeddings (`text-embedding-3-small`) |
-| **LLM Synthesis** | OpenAI GPT-4o-mini | Document-context chat synthesis with SSE streaming |
-| **Testing** | [Pytest](https://docs.pytest.org/) & AnyIO / AsyncClient | Complete automated test suite covering chunking, vectors, and RAG |
-| **Containerization**| Docker & Docker Compose | Multi-stage production container builds |
+## Verification
 
----
-
-## 📂 Repository Structure
-
-```
-AI-Document-Chat-RAG/
-├── docker-compose.yml          # Unified multi-container orchestration
-├── .dockerignore               # Optimized Docker build context exclusions
-├── .env.example                # Environment variable blueprint
-├── README.md                   # Technical documentation & usage guide
-├── docs/                       # Architecture & engineering guidelines
-│   ├── architecture.md
-│   ├── code_standards.md
-│   ├── troubleshooting.md
-│   ├── design_system.md
-│   ├── security.md
-│   └── deployment.md
-├── backend/                    # FastAPI Backend Service
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   ├── app/
-│   │   ├── main.py             # App entrypoint, lifespan & CORS
-│   │   ├── core/               # Configuration, logging & exceptions
-│   │   │   ├── config.py
-│   │   │   ├── logging.py
-│   │   │   └── exceptions.py
-│   │   ├── interfaces/         # Swappable provider abstractions
-│   │   │   ├── embedding.py
-│   │   │   └── llm.py
-│   │   ├── models/             # Pydantic v2 schemas
-│   │   │   └── schemas.py
-│   │   ├── services/           # Core domain business logic
-│   │   │   ├── pdf_service.py
-│   │   │   ├── chunking_service.py
-│   │   │   ├── embedding_service.py
-│   │   │   ├── vector_store.py
-│   │   │   ├── retrieval_service.py
-│   │   │   ├── rag_service.py
-│   │   │   └── citation_service.py
-│   │   └── api/v1/             # REST & streaming endpoints
-│   │       ├── api.py
-│   │       └── endpoints/
-│   │           ├── health.py
-│   │           ├── documents.py
-│   │           └── chat.py
-│   └── tests/                  # Pytest automated test suite
-└── frontend/                   # Next.js 16 Frontend Application
-    ├── Dockerfile
-    ├── package.json
-    ├── next.config.ts
-    ├── tailwind.config.ts
-    ├── tsconfig.json
-    └── src/
-        ├── app/                # Layout & page entrypoints
-        ├── components/         # Modular UI components
-        │   ├── chat/           # ChatContainer, ChatMessage, ChatInput
-        │   ├── documents/      # DocumentList, DocumentUpload, DocumentViewer
-        │   └── layout/         # Header, Sidebar, CitationPill
-        ├── hooks/              # Custom hooks (useChatStream, useDocuments)
-        ├── lib/                # API client & utilities
-        └── types/              # TypeScript interface definitions
-```
-
----
-
-## Quickstart: explicit live and demo modes
-
-Use Python 3.11+ and Node.js 20.9+. Copy `.env.example` to the repository root as `.env`.
-The backend loads this file regardless of the working directory; `backend/.env`, when present,
-overrides it. Environment variables take precedence over both files.
-
-Generate a workspace access token locally:
-
-```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-
-Set `WORKSPACE_ACCESS_TOKEN` to the generated value. It must contain at least 32 characters.
-Do not commit it or place it in a `NEXT_PUBLIC_` variable. Enter it in the browser's workspace
-entry screen. The token is kept in memory and cleared on reload or disconnect.
-
-This is a **single shared workspace**: every token holder can access and delete every document.
-Individual accounts, document roles and organization isolation are not implemented.
-
-- **Live:** set `APP_MODE=live` and a valid `OPENAI_API_KEY`. Provider failures return errors;
-  they never generate replacement vectors, answers, citations, or extraction records.
-- **Demo:** set `APP_MODE=demo`. No OpenAI calls are made. Search uses lexical feature hashing
-  and responses contain labeled excerpts from actual indexed chunks. Sample loading is demo-only;
-  AI JSON extraction requires live mode. Demo files/vectors use separate `demo/` storage directories.
-
-For local development:
-
-```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
-```
-
-In another terminal:
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Open `http://localhost:3002`. The local frontend defaults to backend port 8000.
-For another API location, set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` before starting/building.
-This public variable is a browser URL, and is compiled into production builds.
-
-For Docker:
-
-```bash
-docker compose up --build
-```
-
-The frontend uses port 3002; the backend is bound to `127.0.0.1:8008` on the host.
-The root `.env` example supplies `NEXT_PUBLIC_API_URL=http://localhost:8008` for this Docker setup.
-Use a reachable HTTPS API origin and appropriate `BACKEND_CORS_ORIGINS` when deploying remotely.
-Do not expose the token or provider key in frontend build arguments. See `docs/security.md`.
-
-### Existing data
-
-Legacy `document_chunks` collections are left untouched and are not searched by this version:
-older versions could mix real and hash-generated embeddings. Re-upload source PDFs into the new
-model/dimension-specific collection. No destructive migration is performed.
-
-Document metadata now persists in SQLite alongside Chroma. Startup recovers interrupted ingestion
-and deletion; failed sources are retained for explicit Retry or Delete. Run one backend process per
-storage directory; an OS lock prevents concurrent writers. See [Document lifecycle](docs/document-lifecycle.md). Existing Docker volumes created
-by root may need ownership adjusted for the new non-root backend user before deployment.
-
----
-
-## 📡 REST & Streaming API Reference
-
-### Document Management & Comparative Analysis
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/v1/documents/upload` | Upload PDF file, extract text, segment chunks, and index vectors in ChromaDB |
-| `POST` | `/api/v1/documents/sample` | Ingest and index built-in sample technical specification paper for instant evaluation |
-| `POST` | `/api/v1/documents/compare` | Execute cross-document comparative analysis across multiple selected documents |
-| `GET` | `/api/v1/documents` | List all indexed documents with page counts and chunk statistics |
-| `GET` | `/api/v1/documents/{doc_id}/chunks` | Inspect raw text chunks and page numbers for a document |
-| `POST` | `/api/v1/documents/{doc_id}/retry` | Retry failed ingestion or rebuild a document for the configured index |
-| `DELETE`| `/api/v1/documents/{doc_id}` | Delete PDF file from disk and purge vector embeddings from ChromaDB |
-
-### Semantic Retrieval, RAG Chat & Structured Extraction
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/v1/documents/query` | Execute top-$k$ semantic similarity search across document corpus |
-| `POST` | `/api/v1/chat/stream` | Stream grounded RAG responses token-by-token via Server-Sent Events (SSE) |
-| `POST` | `/api/v1/chat/query` | Synchronous RAG endpoint returning full answer, citations, and source chunks |
-| `POST` | `/api/v1/chat/extract` | Extract verified structured JSON records (metrics, entities, dates) validated against output schemas |
-
-#### Example: Chat Stream Request (`POST /api/v1/chat/stream`)
-```json
-{
-  "query": "What are the primary findings in the uploaded quarterly report?",
-  "document_ids": ["e4a9e2d7-31b1-4bc6-bf75-0e1234567890"],
-  "top_k": 4
-}
-```
-
-#### SSE Stream Events:
-```http
-data: {"citations": [{"id": "cit_1", "doc_name": "report.pdf", "page_number": 3, "snippet": "Revenue grew by 24%..."}]}
-
-data: {"token": "Based "}
-data: {"token": "on "}
-data: {"token": "the "}
-data: {"token": "report..."}
-
-data: [DONE]
-```
-
----
-
-## 🧪 Automated Testing Suite
-
-The backend includes a comprehensive async test suite covering all services and API routes:
-
-```bash
-cd backend
-source venv/bin/activate
-pytest -v tests/
-```
-
-### Existing test areas:
-- `test_health.py`: Liveness and readiness probe verification.
-- `test_pdf_extraction.py`: Page-by-page text parsing, character counting, and upload endpoint validation.
-- `test_chunking_and_vectors.py`: Recursive overlap chunking, vector dimension checks, and ChromaDB upsert/query.
-- `test_retrieval.py`: Cosine similarity search, threshold filtering, and cited context formatting.
-- `test_rag_pipeline.py`: Grounded prompt assembly, async token streaming, and SSE wire protocol.
-- `test_citations.py`: Snippet clipping and page attribution; claim-level support is not evaluated.
-- `test_multi_document.py`: Multi-document corpus querying, cross-document synthesis, and vector purge isolation.
-
----
-
-## 📐 Engineering Standards & Design Decisions
-
-1. **Service modules**: Parsing, embedding, retrieval and generation have separate service modules; ingestion orchestration remains in document routes.
-2. **Grounding intent**: System prompts explicitly constrain answers to retrieved context passages. Empty retrieval returns a no-evidence response. Model grounding still requires evaluation.
-3. **Source references**: Retrieved chunks preserve document IDs and page numbers. References identify retrieval context; they do not prove every generated claim.
-4. **Explicit demo mode**: Offline tests use isolated demo storage. Live errors never switch providers or generate replacement output.
-
----
-
-## 📄 License
-
-Distributed under the MIT License. See `LICENSE` for more information.
-
-## P0 regression checks
-
-```bash
-# From backend, with dependencies installed
+```sh
+# Backend, from backend/ in an isolated virtual environment
+python -m pip install -r requirements.txt
+python -m pip check
+python -m operations.dependencies
 python -m pytest -q tests
-# From frontend
+python -m evaluation.run --output /tmp/retrieval-report.json
+
+# Frontend, from frontend/
+npm ci
+npm audit --audit-level=high
 npm test
 npm run lint
 npm run build
+
+# Browser acceptance: requires a disposable running demo stack and its token
+npx playwright install chromium
+npm run test:e2e
 ```
 
-Tests isolate storage and clear provider credentials. Security regressions cover anonymous access,
-provider outages, partial streams, strict thresholds, malformed extraction, failed uploads/deletions,
-request limits, SSE byte fragmentation, and export escaping. The frontend Node tests exercise
-the API client, SSE parser and print exporter; they are not browser component coverage.
+At the portfolio review baseline: **240 backend tests, 13 frontend regressions and two Chromium
+viewport flows**. CI additionally checks dependency consistency, release manifests, Docker builds,
+non-root users, authentication, restart persistence and deletion. Test counts are a dated baseline,
+not a coverage percentage; the linked Actions run is the authority for each commit.
 
-## Persistent documents and recovery
+The versioned [evaluation dataset](backend/evaluation/dataset.json) contains 16 synthetic questions
+with annotated evidence and separate development/acceptance reports. Offline generation is scripted
+for contract tests. **Live-model answer accuracy has not been measured.** The strict alias scorer
+is not a general semantic-entailment judge. See [evaluation definitions and limits](docs/evaluation.md).
 
-Metadata lives at `CHROMA_PERSIST_DIRECTORY/documents.sqlite3` and is persisted in the existing Docker
-volume. Processing and deleting documents are excluded from retrieval. Complete failed uploads remain
-in the library with Retry/Delete actions. Deletion is idempotent and resumes after a restart. Existing
-P0 sources and matching versioned vectors can be recovered without another embedding request.
+## Remaining production requirements
 
-See [Document lifecycle and backup procedure](docs/document-lifecycle.md) for states, integrity checks,
-model changes, retained failed sources, crash recovery and the single-writer deployment requirement.
+- Per-user authentication, roles and tenant isolation; the current token shares the entire workspace.
+- Independently reviewed evaluation data, live-provider quality measurements and broader language coverage.
+- OCR, parser isolation/resource budgets, load testing and multi-worker ingestion/storage design.
+- Operator-managed HTTPS hosting, private deployment secrets, monitoring/retention and off-machine backups.
+- Independent accessibility/security review; tested keyboard behavior is not a certification.
 
-## Source spans and citation validation
-
-Chunks now preserve exact extracted-page character ranges. Answers attach only referenced source
-labels after generation completes; invalid references produce an error. Citations identify source
-provenance, not semantic proof of every claim. See [Retrieval and citation contract](docs/retrieval.md).
-
-Existing documents remain persisted. Use **Retry / Rebuild index** to move them to the corrected
-chunking index; this can call the live embedding provider. Startup never rebuilds them automatically.
-
-### Retrieval quality benchmark
-
-A versioned synthetic dataset and automated evaluation cover expected facts, supporting citations,
-missing-evidence refusals, document scoping and distractors. See [evaluation commands and metric
-limits](docs/evaluation.md). Offline tests use real ingestion/retrieval and scripted generation;
-measuring provider answer quality requires the explicitly selected live benchmark.
+No paid hosting, model calls or monitoring services were introduced for the demo, screenshots or audit.
+The [final audit](docs/final-technical-audit.md) classifies these gaps and cites the actual code.

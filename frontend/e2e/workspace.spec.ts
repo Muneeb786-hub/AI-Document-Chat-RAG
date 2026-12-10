@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 const token = process.env.WORKSPACE_ACCESS_TOKEN;
 if (!token) throw new Error('Use a disposable demo workspace and set WORKSPACE_ACCESS_TOKEN');
 const api = 'http://localhost:8008/api/v1';
@@ -43,8 +45,16 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
     await input.fill('How many days are Lyra production backups retained?');
     await input.press('Enter');
     const source = page.getByRole('button', {name:`S1 ${name} p.1`,exact:true});
+    if (process.env.PORTFOLIO_SCREENSHOTS === '1' && info.project.name === 'desktop') {
+      const folder = resolve('../docs/screenshots'); mkdirSync(folder,{recursive:true});
+      await page.screenshot({path:resolve(folder,'workspace-desktop.png'),animations:'disabled'});
+    }
     await source.click();
     await expect(page.locator('mark')).toHaveText('Lyra production backups are retained for 30 days.');
+    if (process.env.PORTFOLIO_SCREENSHOTS === '1') {
+      const folder = resolve('../docs/screenshots'); mkdirSync(folder,{recursive:true});
+      await page.screenshot({path:resolve(folder,`citation-${info.project.name}.png`),animations:'disabled'});
+    }
     const sourceTab = page.getByRole('tab', {name:'Source text',exact:true});
     await expect(sourceTab).toBeFocused(); await sourceTab.press('End');
     await expect(page.getByRole('tab',{name:'JSON',exact:true})).toBeFocused();
