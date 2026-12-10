@@ -160,7 +160,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
         {isInspectorOpen && (
           <aside className="absolute inset-y-0 right-0 z-30 w-80 max-w-[90vw] md:w-96 lg:static shrink-0 h-full transition-all duration-300">
             <DocumentViewer
-              key={`${activePreviewDoc?.id || "empty"}:${activePreviewDoc?.status || "empty"}:${activePreviewDoc?.chunk_count || 0}`}
+              key={`${activePreviewDoc?.id || "empty"}:${activePreviewDoc?.status || "empty"}:${activePreviewDoc?.chunk_count || 0}:${activeCitation?.id || "no-reference"}:${activePreviewDoc?.index_id || "legacy-index"}`}
               demoMode={demoMode}
               document={activePreviewDoc}
               activeCitation={activeCitation}

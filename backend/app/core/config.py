@@ -13,6 +13,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # Core Application Settings
@@ -31,6 +32,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def isolate_demo_storage(self):
+        if self.CHUNK_SIZE <= 0 or not 0 <= self.CHUNK_OVERLAP < self.CHUNK_SIZE:
+            raise ValueError("CHUNK_OVERLAP must be nonnegative and smaller than a positive CHUNK_SIZE.")
         # Relative storage paths have one meaning even when Uvicorn's cwd changes.
         backend_directory = Path(__file__).resolve().parents[2]
         for field in ("CHROMA_PERSIST_DIRECTORY", "UPLOAD_DIRECTORY"):
@@ -63,10 +66,12 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSION: int = Field(default=1536, ge=1, le=3072)
 
     # RAG & Chunking Parameters
-    CHUNK_SIZE: int = Field(default=1000, description="Target character size per chunk")
-    CHUNK_OVERLAP: int = Field(default=150, description="Sliding window overlap in characters")
+    CHUNK_SIZE: int = Field(default=1000, ge=1, le=12000, description="Target character size per chunk")
+    CHUNK_OVERLAP: int = Field(default=150, ge=0, description="Sliding window overlap in characters")
     TOP_K_RETRIEVAL: int = Field(default=4, description="Default number of chunks to retrieve")
     SIMILARITY_SCORE_THRESHOLD: float = Field(default=0.6, ge=0.0, le=1.0)
+
+    MAX_DOCUMENT_CHUNKS: int = Field(default=10000, ge=1, le=50000)
 
     # Storage & Persistence Paths
     CHROMA_PERSIST_DIRECTORY: str = Field(default="./data/chroma_db", description="ChromaDB path")

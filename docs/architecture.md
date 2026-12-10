@@ -27,3 +27,9 @@ Document metadata now uses a SQLite lifecycle journal beside Chroma, with recove
 deleting states. Files and vectors are coordinated through `DocumentService`; state transitions commit
 before external writes. An OS lock enforces a single writer. Rate limits remain process-local.
 See `document-lifecycle.md` for recovery and migration details.
+
+## Exact source spans
+
+Chunk boundaries use original page-text slices, and collection identity includes the chunker version
+and settings. Citation labels map to exact excerpts, with final answer references published only after
+syntax validation. This does not establish semantic entailment. See `retrieval.md`.

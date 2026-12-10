@@ -8,8 +8,8 @@ def test_citation_snippet_extraction():
     long_text = "The Transformer architecture relies entirely on self-attention mechanisms to compute representations without using sequence-aligned RNNs or convolutions."
     snippet = citation_service.extract_snippet(long_text, max_length=50)
 
-    assert len(snippet) <= 53  # 50 + "..."
-    assert snippet.endswith("...")
+    assert len(snippet) <= 50
+    assert snippet in long_text
     assert "Transformer" in snippet
 
 
@@ -40,6 +40,7 @@ def test_generate_grounded_citations():
         ),
     ]
 
+    chunks = [chunk.model_copy(update={"char_end": chunk.char_start + len(chunk.content), "chunking_version": "page-spans-v2"}) for chunk in chunks]
     citations = citation_service.generate_grounded_citations(chunks)
 
     assert len(citations) == 2

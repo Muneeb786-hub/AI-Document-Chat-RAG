@@ -139,8 +139,8 @@ async def delete_document(doc_id: str) -> DocumentDeleteResponse:
     "/{doc_id}/retry", response_model=DocumentUploadResponse,
     dependencies=[Depends(rate_limit_upload_dependency)], summary="Retry Document Ingestion",
 )
-async def retry_document(doc_id: str) -> DocumentUploadResponse:
-    document = await document_service.retry(doc_id)
+async def retry_document(doc_id: str, force: bool = False) -> DocumentUploadResponse:
+    document = await document_service.retry(doc_id, force=force)
     return DocumentUploadResponse(message="Document ingestion completed successfully.", document=document)
 
 

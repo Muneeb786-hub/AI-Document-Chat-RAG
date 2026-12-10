@@ -11,7 +11,7 @@ a different working directory in its original location.
 
 P0 authorization remains required for listing, upload, source inspection, retrieval, comparison,
 retry and deletion. Demo files, vectors and metadata use their own `demo/` directories. Only ready
-records in the current model/dimension-specific collection participate in retrieval. Results are
+records in the current embedding/chunking-specific collection participate in retrieval. Results are
 checked against current metadata again before they are returned. Already-running answer streams
 are not retroactively revoked when a document is deleted.
 
@@ -40,6 +40,9 @@ ready document.
 size and SHA-256. Retry first clears partial vectors. If the model configuration changed, it purges
 the recorded old index before writing the new one. Retrying an already-ready document in the same
 index returns its metadata without another provider request. It is rate-limited and token-protected.
+`?force=true` explicitly rebuilds a ready document even in the current index, so an operator can
+repair stale or incomplete index data. The browser's Rebuild action opts into this operation and may
+make a live embedding request. Default retry remains idempotent for an already-ready current index.
 New uploads are separate documents; POST /upload does not deduplicate by content or network retry.
 
 Deletion commits a deleting state before purging vectors from the recorded collection, verifying
@@ -81,3 +84,9 @@ backend process and check readiness and document states. Model changes can be re
 
 This is a local transactional journal with recoverable coordination across three stores; it does not
 claim an atomic distributed transaction or automatically retry billable provider calls.
+
+## Retrieval index upgrade
+
+The corrected source-span chunker uses a new collection identity that includes chunk settings. Old
+records and sources survive the upgrade and are rebuilt only through explicit Retry. Source IDs,
+hashes and timestamps are preserved. See `retrieval.md` for the offset and citation contracts.

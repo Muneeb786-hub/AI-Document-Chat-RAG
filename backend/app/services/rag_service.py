@@ -1,4 +1,5 @@
 import json
+import re
 from typing import AsyncGenerator, Dict, List, Optional
 from app.core.logging import logger
 from app.core.config import settings
@@ -56,7 +57,9 @@ class RAGService:
         "3. If the context does not contain sufficient information to answer the question, explicitly state: "
         "'The provided document(s) do not contain sufficient information to answer this question.'\n"
         "4. Do not invent facts, speculate, or reference outside information.\n"
-        "5. Structure your response clearly using Markdown (bullet points, bold key terms, paragraphs)."
+        "5. Cite factual statements immediately with the supplied source label, for example [S1].\n"
+        "6. Use only labels present in this context. Do not cite code examples or invent references.\n"
+        "7. A label identifies a source excerpt, not a confidence score. Structure the answer using Markdown."
     )
 
     STRUCTURED_JSON_SYSTEM_PROMPT = (
@@ -85,19 +88,29 @@ class RAGService:
             {"role": "user", "content": user_content},
         ]
 
-    def extract_citations(self, chunks: List[DocumentChunk]) -> List[ChatCitation]:
+    def extract_citations(self, chunks: List[DocumentChunk], query: str = '') -> List[ChatCitation]:
         """Convert retrieved document chunks into clean frontend citation pills."""
-        return citation_service.generate_grounded_citations(chunks)
+        return citation_service.generate_grounded_citations(chunks, query=query)
 
     NO_EVIDENCE = "The provided document(s) do not contain sufficient information to answer this question."
 
-    def demo_excerpts(self, chunks: List[DocumentChunk]) -> str:
+    def demo_excerpts(self, sources: List[ChatCitation]) -> str:
         heading = "**Demo mode — retrieved excerpts only; no AI answer was generated.**"
-        if not chunks:
+        if not sources:
             return heading + "\n\n" + self.NO_EVIDENCE
-        return heading + "\n\n" + "\n\n".join(
-            f"{chunk.doc_name}, page {chunk.page_number}:\n\n{chunk.content}" for chunk in chunks
-        )
+        blocks = []
+        for source in sources:
+            # Quote source text as code so source-supplied Markdown cannot masquerade as answer references.
+            fence = '`' * max(3, 1 + max((len(match[0]) for match in re.finditer(r'`+', source.snippet)), default=0))
+            blocks.append(f"[{source.label}] {source.doc_name}, page {source.page_number}:\n\n{fence}text\n{source.snippet}\n{fence}")
+        return heading + "\n\n" + "\n\n".join(blocks)
+
+    def answer_citations(self, sources: List[ChatCitation], answer: str) -> List[ChatCitation]:
+        if answer.strip() == self.NO_EVIDENCE:
+            return []
+        if settings.APP_MODE == 'demo':
+            return [source.model_copy(update={'kind': 'quoted_excerpt'}) for source in sources]
+        return citation_service.select_answer_citations(sources, answer)
 
     async def stream_rag_chat(self, query: str, document_ids: Optional[List[str]] = None,
                               top_k: int = 4, score_threshold: Optional[float] = None,
@@ -106,13 +119,19 @@ class RAGService:
             chunks, context = await retrieval_service.retrieve_relevant_chunks(
                 query=query, document_ids=document_ids, top_k=top_k, score_threshold=score_threshold,
             )
-            yield "data: " + json.dumps({"citations": [c.model_dump() for c in self.extract_citations(chunks)]}) + "\n\n"
+            sources = self.extract_citations(chunks, query)
+            yield 'data: {"citations": []}\n\n'
+            answer_parts = []
             if settings.APP_MODE == "demo" or not chunks:
-                answer = self.demo_excerpts(chunks) if settings.APP_MODE == "demo" else self.NO_EVIDENCE
+                answer = self.demo_excerpts(sources) if settings.APP_MODE == "demo" else self.NO_EVIDENCE
+                answer_parts.append(answer)
                 yield "data: " + json.dumps({"token": answer}) + "\n\n"
             else:
-                async for token in llm_service.stream_response(self.build_prompt_messages(query, context), temperature):
+                async for token in llm_service.stream_response(self.build_prompt_messages(query, citation_service.format_sources(sources)), temperature):
+                    answer_parts.append(token)
                     yield "data: " + json.dumps({"token": token}) + "\n\n"
+            citations = self.answer_citations(sources, ''.join(answer_parts)) if sources else []
+            yield "data: " + json.dumps({"citations": [citation.model_dump() for citation in citations]}) + "\n\n"
             yield "data: [DONE]\n\n"
         except AppException as exc:
             yield "data: " + json.dumps({"error": {"code": exc.error_code, "message": exc.detail}}) + "\n\n"
@@ -126,13 +145,14 @@ class RAGService:
         chunks, context = await retrieval_service.retrieve_relevant_chunks(
             query=query, document_ids=document_ids, top_k=top_k, score_threshold=score_threshold,
         )
+        sources = self.extract_citations(chunks, query)
         if settings.APP_MODE == "demo":
-            answer = self.demo_excerpts(chunks)
+            answer = self.demo_excerpts(sources)
         elif not chunks:
             answer = self.NO_EVIDENCE
         else:
-            answer = await llm_service.generate_response(self.build_prompt_messages(query, context), temperature)
-        return ChatQueryResponse(query=query, answer=answer, citations=self.extract_citations(chunks), chunks=chunks)
+            answer = await llm_service.generate_response(self.build_prompt_messages(query, citation_service.format_sources(sources)), temperature)
+        return ChatQueryResponse(query=query, answer=answer, citations=self.answer_citations(sources, answer) if sources else [], chunks=chunks)
 
     async def extract_structured_json(
         self,
@@ -153,9 +173,9 @@ class RAGService:
 
         if not chunks:
             raise HTTPException(422, "No relevant source text was found for extraction.")
-        citations = self.extract_citations(chunks)
+        citations = self.extract_citations(chunks, query)
         safe_query = redact_sensitive_pii(query.strip())
-        safe_context = redact_sensitive_pii(context.strip()) if context else "(No relevant document context found)"
+        safe_context = redact_sensitive_pii(citation_service.format_sources(citations))
 
         prompt_instruction = (
             f"<document_context>\n{escape(safe_context)}\n</document_context>\n\n"
@@ -203,7 +223,6 @@ class RAGService:
         Execute cross-document comparative analysis between two or more documents.
         """
         accumulated_chunks: List[DocumentChunk] = []
-        doc_contexts: Dict[str, str] = {}
         doc_names: List[str] = []
 
         # 1. Retrieve scoped context for each document independently
@@ -217,21 +236,16 @@ class RAGService:
             if chunks:
                 d_name = chunks[0].doc_name
                 doc_names.append(d_name)
-                doc_contexts[doc_id] = context
 
         # 2. Extract citations
-        citations = self.extract_citations(accumulated_chunks)
+        sources = self.extract_citations(accumulated_chunks, comparison_topic)
 
-        # 3. Assemble comparative prompt
-        doc_blocks = []
-        for doc_id, text in doc_contexts.items():
-            doc_blocks.append(f"<document id=\"{escape(doc_id)}\">\n{escape(redact_sensitive_pii(text))}\n</document>")
-        combined_context = "\n\n".join(doc_blocks)
-
+        # Assign labels across the complete comparison so identical filenames cannot collide.
+        combined_context = citation_service.format_sources(sources)
         comparison_prompt = (
-            f"Comparison Objective: Analyze differences and similarities regarding '{redact_sensitive_pii(comparison_topic)}'.\n\n"
-            f"<documents_to_compare>\n{combined_context}\n</documents_to_compare>\n\n"
-            f"Provide an objective, side-by-side comparative summary detailing specific findings per document."
+            f"Comparison Objective: {escape(redact_sensitive_pii(comparison_topic))}\n\n"
+            f"<document_context>\n{escape(redact_sensitive_pii(combined_context))}\n</document_context>\n\n"
+            "Compare the supplied excerpts and cite each factual finding with its [S<number>] label."
         )
 
         messages = [
@@ -240,7 +254,7 @@ class RAGService:
         ]
 
         if settings.APP_MODE == "demo":
-            summary_text = self.demo_excerpts(accumulated_chunks)
+            summary_text = self.demo_excerpts(sources)
         elif not accumulated_chunks:
             summary_text = self.NO_EVIDENCE
         else:
@@ -253,7 +267,7 @@ class RAGService:
             summary=summary_text,
             comparison_matrix=comparison_matrix,
             documents_analyzed=doc_names,
-            citations=citations,
+            citations=self.answer_citations(sources, summary_text) if sources else [],
         )
 
 

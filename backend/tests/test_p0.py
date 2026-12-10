@@ -82,7 +82,9 @@ def test_forwarded_headers_do_not_reset_quota():
 
 def chunk(score=0.1):
     return DocumentChunk(chunk_id='test-chunk', doc_id='test-doc', doc_name='evidence.pdf',
-                         chunk_index=0, page_number=1, content='Actual source evidence: revenue grew 28%.', similarity_score=score)
+                         chunk_index=0, page_number=1, content='Actual source evidence: revenue grew 28%.',
+                         char_start=0, char_end=len('Actual source evidence: revenue grew 28%.'),
+                         chunking_version='page-spans-v2', similarity_score=score)
 
 @pytest.mark.asyncio
 async def test_threshold_does_not_force_an_irrelevant_match(monkeypatch):

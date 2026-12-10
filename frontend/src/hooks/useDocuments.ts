@@ -85,7 +85,7 @@ export function useDocuments() {
     pendingOperations.current.add(id);
     revision.current += 1;
     setError(null);
-    try { addDocument(await retryDocumentApi(id)); }
+    try { addDocument(await retryDocumentApi(id, documents.some(doc => doc.id === id && doc.status === 'ready'))); }
     catch (err) { await refreshDocuments(); setError(err instanceof Error ? err.message : 'Ingestion retry failed.'); }
     finally { pendingOperations.current.delete(id); }
   };

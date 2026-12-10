@@ -6,6 +6,7 @@ from app.models.schemas import DocumentChunk
 from app.services.embedding_service import embedding_service
 from app.services.vector_store import vector_store
 from app.services.document_repository import document_repository
+from app.services.citation_service import citation_service
 
 
 class RetrievalService:
@@ -18,25 +19,9 @@ class RetrievalService:
         self.default_top_k = settings.TOP_K_RETRIEVAL
         self.default_threshold = settings.SIMILARITY_SCORE_THRESHOLD
 
-    def format_context_blocks(self, chunks: List[DocumentChunk]) -> str:
-        """
-        Format retrieved chunks into clean, cited context blocks for the LLM prompt.
-
-        Format:
-        ---
-        [Source: <filename> | Page <page_number>]
-        <content>
-        """
-        if not chunks:
-            return ""
-
-        context_blocks = []
-        for chunk in chunks:
-            header = f"[Source: {chunk.doc_name} | Page {chunk.page_number}]"
-            block = f"{header}\n{chunk.content.strip()}"
-            context_blocks.append(block)
-
-        return "\n\n---\n\n".join(context_blocks)
+    def format_context_blocks(self, chunks: List[DocumentChunk], query: str = '') -> str:
+        sources = citation_service.generate_grounded_citations(chunks, query=query)
+        return citation_service.format_sources(sources)
 
     async def retrieve_relevant_chunks(
         self,
@@ -90,13 +75,12 @@ class RetrievalService:
         for chunk in raw_chunks:
             if chunk.doc_id not in still_ready:
                 continue
-            if min_score > 0.0 and chunk.similarity_score is not None:
-                if chunk.similarity_score < min_score:
-                    continue
+            if chunk.similarity_score is None or not min_score <= chunk.similarity_score <= 1.0:
+                continue
             filtered_chunks.append(chunk)
 
         # 4. Format context blocks
-        formatted_context = self.format_context_blocks(filtered_chunks)
+        formatted_context = self.format_context_blocks(filtered_chunks, query_str)
 
         logger.info("Retrieved %d relevant chunks for query.", len(filtered_chunks))
 

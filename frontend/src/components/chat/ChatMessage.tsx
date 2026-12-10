@@ -142,7 +142,7 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
           <div className="pt-2.5 mt-2 border-t border-slate-800/80 space-y-1.5">
             <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-slate-400">
               <BookOpen className="w-3 h-3 text-cyan-400" />
-              <span>Retrieved Source References:</span>
+              <span>{message.citations.some(citation => citation.kind === "answer_reference") ? "Sources referenced in answer:" : "Source excerpts:"}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {message.citations.map((citation, idx) => (

@@ -12,14 +12,14 @@
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker)](https://www.docker.com/)
 
 A single-workspace PDF retrieval application using Next.js 16, FastAPI, ChromaDB and OpenAI.
-Live mode streams AI responses with retrieved-source references. Explicit demo mode uses isolated
+Live mode streams responses with validated source labels and exact excerpt references. Explicit demo mode uses isolated
 lexical retrieval and displays real excerpts without AI generation. Workspace access requires a token.
 
 ## Current features
 
 - PDF upload, page text extraction, chunking and vector indexing.
 - Document-scoped retrieval and streaming chat, with visible failures and no automatic mock fallback.
-- Source inspector showing actual indexed text, chunks and metadata.
+- Source inspector showing actual indexed text, exact source ranges and citation highlights.
 - Structured extraction validated against a schema in live mode.
 - Comparative summaries through the API; comparison matrices are not implemented.
 - Markdown, JSON and escaped print exports; keyboard command palette and theme controls.
@@ -28,7 +28,7 @@ lexical retrieval and displays real excerpts without AI generation. Workspace ac
 - Explicit demo sample loader; the generated sample contains illustrative Transformer excerpts,
   not a copy of the original research paper.
 
-Per-user authorization, OCR, claim-level citation verification,
+Per-user authorization, OCR, semantic claim verification,
 retrieval evaluation and a deployment pipeline remain follow-up work. See the security and deployment
 notes below before using customer documents.
 
@@ -345,3 +345,12 @@ P0 sources and matching versioned vectors can be recovered without another embed
 
 See [Document lifecycle and backup procedure](docs/document-lifecycle.md) for states, integrity checks,
 model changes, retained failed sources, crash recovery and the single-writer deployment requirement.
+
+## Source spans and citation validation
+
+Chunks now preserve exact extracted-page character ranges. Answers attach only referenced source
+labels after generation completes; invalid references produce an error. Citations identify source
+provenance, not semantic proof of every claim. See [Retrieval and citation contract](docs/retrieval.md).
+
+Existing documents remain persisted. Use **Retry / Rebuild index** to move them to the corrected
+chunking index; this can call the live embedding provider. Startup never rebuilds them automatically.

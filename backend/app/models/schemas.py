@@ -22,6 +22,7 @@ class DocumentItem(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="Ingestion timestamp")
     status: Literal["processing", "ready", "error", "deleting", "deleted"] = "ready"
     content_sha256: Optional[str] = None
+    index_id: Optional[str] = None
     searchable: bool = False
     can_retry: bool = False
     error_message: Optional[str] = Field(default=None, description="Error details if processing failed")
@@ -38,6 +39,7 @@ class DocumentChunk(BaseModel):
     content: str = Field(..., description="Raw text snippet in chunk")
     char_start: int = Field(default=0, description="Start character offset in page")
     char_end: int = Field(default=0, description="End character offset in page")
+    chunking_version: Optional[str] = None
     similarity_score: Optional[float] = Field(default=None, description="Similarity score when retrieved")
 
 
@@ -71,7 +73,17 @@ class ChatCitation(BaseModel):
     doc_name: str = Field(..., description="Original filename of referenced document")
     page_number: int = Field(..., description="1-indexed source page number")
     snippet: str = Field(..., description="Verifiable text passage from document")
-    score: Optional[float] = Field(default=None, description="Similarity retrieval score")
+    score: Optional[float] = Field(default=None, description="Retrieval similarity, not answer confidence")
+    label: str = Field(..., description="Request-local source label, e.g. S1")
+    chunk_id: str
+    char_start: int = Field(..., ge=0, description="Inclusive snippet offset in extracted page text")
+    char_end: int = Field(..., ge=0, description="Exclusive snippet offset in extracted page text")
+    chunk_char_start: int = Field(..., ge=0)
+    chunk_char_end: int = Field(..., ge=0)
+    offset_basis: Literal["extracted_page_text"] = "extracted_page_text"
+    kind: Literal["retrieved_context", "answer_reference", "quoted_excerpt"] = "retrieved_context"
+    truncated_before: bool = False
+    truncated_after: bool = False
 
 
 class ChatQueryRequest(BaseModel):

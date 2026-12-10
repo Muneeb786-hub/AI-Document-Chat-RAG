@@ -1,6 +1,7 @@
 import chromadb
 from chromadb.errors import NotFoundError
 import hashlib
+import math
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
@@ -8,6 +9,7 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.core.exceptions import VectorStoreException
 from app.models.schemas import DocumentChunk
+from app.services.chunking_service import CHUNKING_VERSION
 
 
 class ChromaVectorStore:
@@ -20,7 +22,8 @@ class ChromaVectorStore:
 
     def __init__(self):
         # Quarantine legacy collections that may contain silent fallback vectors.
-        identity = "demo-lexical-v1" if settings.APP_MODE == "demo" else f"openai:{settings.EMBEDDING_MODEL}:{settings.EMBEDDING_DIMENSION}"
+        identity = "demo-lexical-v1" if settings.APP_MODE == "demo" else f"openai:{settings.EMBEDDING_MODEL}"
+        identity += f":{settings.EMBEDDING_DIMENSION}:{CHUNKING_VERSION}:{settings.CHUNK_SIZE}:{settings.CHUNK_OVERLAP}"
         self.COLLECTION_NAME = "document_chunks_" + hashlib.sha256(identity.encode()).hexdigest()[:16]
         persist_dir = Path(settings.CHROMA_PERSIST_DIRECTORY)
         persist_dir.mkdir(parents=True, exist_ok=True)
@@ -63,6 +66,7 @@ class ChromaVectorStore:
                 "page_number": chunk.page_number,
                 "char_start": chunk.char_start,
                 "char_end": chunk.char_end,
+                "chunking_version": chunk.chunking_version or "legacy",
             }
             for chunk in chunks
         ]
@@ -125,9 +129,13 @@ class ChromaVectorStore:
 
                 for idx in range(len(ids)):
                     meta = metas[idx]
-                    # Cosine distance in ChromaDB is in [0, 2], similarity score = 1 - (distance / 2)
-                    distance = distances[idx] if distances else 0.0
-                    similarity_score = max(0.0, min(1.0, 1.0 - (distance / 2.0)))
+                    # Use actual cosine similarity; negative similarity is not relevant.
+                    if distances is None or len(distances) != len(ids):
+                        raise ValueError("Vector distances are missing")
+                    distance = float(distances[idx])
+                    if not math.isfinite(distance) or not -1e-6 <= distance <= 2.0 + 1e-6:
+                        raise ValueError("Vector distance is invalid")
+                    similarity_score = max(0.0, min(1.0, 1.0 - distance))
 
                     chunk = DocumentChunk(
                         chunk_id=ids[idx],
@@ -138,6 +146,7 @@ class ChromaVectorStore:
                         content=docs[idx],
                         char_start=meta.get("char_start", 0),
                         char_end=meta.get("char_end", 0),
+                        chunking_version=meta.get("chunking_version"),
                         similarity_score=round(similarity_score, 4),
                     )
                     retrieved_chunks.append(chunk)
@@ -170,6 +179,7 @@ class ChromaVectorStore:
                             content=results["documents"][idx],
                             char_start=meta.get("char_start", 0),
                             char_end=meta.get("char_end", 0),
+                        chunking_version=meta.get("chunking_version"),
                         )
                     )
             # Sort by chunk_index

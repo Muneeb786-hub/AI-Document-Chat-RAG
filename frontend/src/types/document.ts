@@ -7,6 +7,7 @@ export interface DocumentChunk {
   char_start?: number;
   char_end?: number;
   similarity_score?: number;
+  chunking_version?: string;
 }
 
 export interface DocumentItem {
@@ -21,6 +22,7 @@ export interface DocumentItem {
   searchable?: boolean;
   can_retry?: boolean;
   content_sha256?: string;
+  index_id?: string;
   error_message?: string;
   summary?: string;
 }

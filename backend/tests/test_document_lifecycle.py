@@ -549,3 +549,50 @@ async def test_retry_cleans_retained_partial_file_before_ready(workspace):
     workspace.embeddings.embed_texts.side_effect = embedding_service.embed_texts
     assert (await workspace.retry(failed.id)).status == 'ready'
     assert not partial.exists()
+
+
+@pytest.mark.asyncio
+async def test_legacy_offsets_are_preserved_until_explicit_rebuild_without_provider_calls(workspace):
+    from app.services.citation_service import citation_service
+    content = pdf_content()
+    ready = await workspace.ingest(content, 'legacy-offsets.pdf')
+    old_index = workspace.vectors.COLLECTION_NAME
+    legacy_chunks = workspace.vectors.get_chunks_by_document(ready.id)
+    workspace.vectors.indexes[old_index] = {
+        chunk.chunk_id: chunk.model_copy(update={'char_start': 0, 'char_end': 999, 'chunking_version': None})
+        for chunk in legacy_chunks
+    }
+    workspace.vectors.COLLECTION_NAME = 'corrected-spans-index'
+    workspace.embeddings.embed_texts.reset_mock()
+    restarted = reopened(workspace)
+    await restarted.recover()
+    before = restarted.documents()[0]
+    assert before.id == ready.id and before.created_at == ready.created_at
+    assert before.status == 'ready' and not before.searchable and before.can_retry
+    assert before.index_id == old_index
+    assert restarted._path(before).read_bytes() == content
+    assert workspace.vectors.count_document_chunks(ready.id, old_index) == ready.chunk_count
+    workspace.embeddings.embed_texts.assert_not_called()
+    rebuilt = await restarted.retry(ready.id)
+    assert rebuilt.id == ready.id and rebuilt.content_sha256 == ready.content_sha256
+    assert rebuilt.searchable and workspace.vectors.count_document_chunks(ready.id, old_index) == 0
+    assert rebuilt.index_id == workspace.vectors.COLLECTION_NAME and rebuilt.index_id != before.index_id
+    citations = citation_service.generate_grounded_citations(await restarted.chunks(ready.id))
+    pages, _ = pdf_service.extract_text_from_bytes(content)
+    page_text = {page.page_number: page.text for page in pages}
+    for citation in citations:
+        assert page_text[citation.page_number][citation.char_start:citation.char_end] == citation.snippet
+
+@pytest.mark.asyncio
+async def test_explicit_force_rebuild_repairs_current_index_without_changing_document_identity(workspace):
+    ready = await workspace.ingest(pdf_content(), 'rebuild-current.pdf')
+    workspace.vectors.indexes[workspace.vectors.COLLECTION_NAME] = {}
+    # Ordinary retry remains idempotent; explicit force is required for a ready record.
+    calls = workspace.embeddings.embed_texts.call_count
+    assert (await workspace.retry(ready.id)).id == ready.id
+    assert workspace.embeddings.embed_texts.call_count == calls
+    rebuilt = await workspace.retry(ready.id, force=True)
+    assert rebuilt.id == ready.id and rebuilt.content_sha256 == ready.content_sha256
+    assert rebuilt.created_at == ready.created_at and rebuilt.index_id == ready.index_id
+    assert workspace.vectors.count_document_chunks(ready.id) == rebuilt.chunk_count
+    assert workspace.embeddings.embed_texts.call_count == calls + 1

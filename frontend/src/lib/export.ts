@@ -28,10 +28,13 @@ export function generateMarkdownReport(
     if (msg.citations && msg.citations.length > 0) {
       md += `#### Retrieved Source References:\n`;
       msg.citations.forEach((c: Citation, cIdx: number) => {
-        md += `- **[${cIdx + 1}] ${c.doc_name} (Page ${c.page_number})**\n`;
+        md += `- **[${c.label || cIdx + 1}] ${c.doc_name} (Page ${c.page_number})**\n`;
         md += `  > "${c.snippet}"\n`;
-        if (c.score) {
-          md += `  *Retrieval score: ${(c.score * 100).toFixed(1)}%*\n`;
+        if (c.char_start !== undefined && c.char_end !== undefined) {
+          md += `  Extracted-page characters: ${c.char_start}:${c.char_end}; chunk: ${c.chunk_id}; reference type: ${c.kind}\n`;
+        }
+        if (c.score !== undefined) {
+          md += `  *Cosine similarity: ${c.score.toFixed(3)}*\n`;
         }
       });
       md += `\n`;
@@ -164,7 +167,7 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
       msg.citations.forEach((c, cIdx) => {
         html += `
           <div class="citation-item">
-            [${cIdx + 1}] <strong>${escapeHtml(c.doc_name)}</strong> — Page ${escapeHtml(String(c.page_number))}: <em>"${escapeHtml(c.snippet)}"</em>
+            [${escapeHtml(c.label || String(cIdx + 1))}] <strong>${escapeHtml(c.doc_name)}</strong> — Page ${escapeHtml(String(c.page_number))}: <em>"${escapeHtml(c.snippet)}"</em>
           </div>
         `;
       });

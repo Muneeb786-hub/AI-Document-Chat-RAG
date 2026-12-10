@@ -7,6 +7,16 @@ export interface Citation {
   page_number: number;
   snippet: string;
   score?: number;
+  label?: string;
+  chunk_id?: string;
+  char_start?: number;
+  char_end?: number;
+  chunk_char_start?: number;
+  chunk_char_end?: number;
+  offset_basis?: 'extracted_page_text';
+  kind?: 'retrieved_context' | 'answer_reference' | 'quoted_excerpt';
+  truncated_before?: boolean;
+  truncated_after?: boolean;
 }
 
 export interface GenerationMetrics {

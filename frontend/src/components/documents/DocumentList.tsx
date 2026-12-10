@@ -184,11 +184,11 @@ export function DocumentList({
                       <Eye className="w-3.5 h-3.5" />
                     </button>
 
-                    {doc.can_retry && <button
+                    {(doc.can_retry || doc.status === 'ready') && <button
                       onClick={() => onRetry(doc.id)}
                       className="p-1.5 rounded-lg text-amber-300 hover:bg-amber-500/10"
-                      title="Retry Ingestion"
-                    >Retry</button>}
+                      title={doc.status === 'ready' ? 'Rebuild Index' : 'Retry Ingestion'}
+                    >{doc.status === 'ready' ? 'Rebuild' : 'Retry'}</button>}
                     <button
                       disabled={doc.status === 'processing'}
                       onClick={() => onDelete(doc.id)}

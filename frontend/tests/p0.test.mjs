@@ -79,3 +79,45 @@ test('ingestion retry keeps authorization and surfaces failures without a replac
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.headers.get('Authorization'), 'Bearer test-workspace');
 });
+
+test('citation highlighting uses exact code-point offsets after emoji and repeated text', () => {
+  const { citationHighlight } = load('../src/lib/citations.ts');
+  const chunk = { chunk_id: 'chunk', doc_id: 'doc', page_number: 2, chunking_version: 'page-spans-v2', content: '🙂 same café same', char_start: 10, char_end: 26 };
+  const source = { chunk_id: 'chunk', doc_id: 'doc', page_number: 2, offset_basis: 'extracted_page_text', char_start: 22, char_end: 26, snippet: 'same' };
+  const highlight = citationHighlight(chunk, source);
+  assert.equal(highlight?.before, '🙂 same café ');
+  assert.equal(highlight?.match, 'same');
+  assert.equal(highlight?.after, '');
+});
+
+test('stale or mismatched references never highlight a guessed substring', () => {
+  const { citationHighlight } = load('../src/lib/citations.ts');
+  const chunk = { chunk_id: 'chunk', doc_id: 'doc', page_number: 1, chunking_version: 'page-spans-v2', content: 'source text', char_start: 0, char_end: 11 };
+  const valid = { chunk_id: 'chunk', doc_id: 'doc', page_number: 1, offset_basis: 'extracted_page_text', char_start: 0, char_end: 6, snippet: 'source' };
+  assert.equal(citationHighlight(chunk, valid)?.match, 'source');
+  for (const change of [{ doc_id: 'other' }, { page_number: 2 }, { chunk_id: 'old' }, { char_start: 7 }, { char_end: 100 }, { snippet: 'invented' }]) {
+    assert.equal(citationHighlight(chunk, { ...valid, ...change }), null);
+  }
+  assert.equal(citationHighlight({ ...chunk, chunking_version: undefined }, valid), null);
+});
+
+test('exports preserve source labels and provenance instead of renumbering used references', () => {
+  const { generateMarkdownReport } = load('../src/lib/export.ts');
+  const report = generateMarkdownReport([{ role: 'assistant', timestamp: new Date().toISOString(), content: 'Finding [S4].', citations: [{ label: 'S4', doc_name: 'report.pdf', page_number: 2, snippet: 'Evidence', char_start: 10, char_end: 18, chunk_id: 'chunk', kind: 'answer_reference', score: 0 }] }], []);
+  assert(report.includes('**[S4] report.pdf'));
+  assert(report.includes('10:18; chunk: chunk; reference type: answer_reference'));
+  assert(report.includes('Cosine similarity: 0.000'));
+});
+
+test('explicit rebuild opts into force without putting credentials in the URL', async () => {
+  let request;
+  const api = load('../src/lib/api.ts', { fetch: async (url, init) => {
+    request = { url, init };
+    return new Response(JSON.stringify({ document: { id: 'doc-id', status: 'ready' } }));
+  } });
+  api.setWorkspaceToken('memory-token');
+  assert.equal((await api.retryDocumentApi('doc-id', true)).id, 'doc-id');
+  assert(request.url.endsWith('/doc-id/retry?force=true'));
+  assert(!request.url.includes('memory-token'));
+  assert.equal(request.init.headers.get('Authorization'), 'Bearer memory-token');
+});

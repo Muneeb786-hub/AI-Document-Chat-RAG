@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { DocumentItem, DocumentChunk } from '@/types/document';
 import { Citation } from '@/types/chat';
 import { extractStructuredData, fetchDocumentChunks } from '@/lib/api';
+import { citationHighlight } from '@/lib/citations';
 import { formatBytes } from '@/lib/utils';
 
 interface Props { document: DocumentItem | null; activeCitation: Citation | null; onClose?: () => void; demoMode?: boolean }
@@ -51,15 +52,23 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
         <div className="min-w-0"><h2 className="text-sm font-semibold truncate">{document.original_filename}</h2><p className="text-xs text-slate-400">{document.page_count} pages · {document.chunk_count} indexed chunks</p></div>
         <button onClick={onClose} aria-label="Close source inspector">✕</button>
       </div>
-      {activeCitation?.doc_id === document.id && <blockquote className="p-4 text-xs text-cyan-200 border-b border-slate-800">Source reference, page {activeCitation.page_number}: “{activeCitation.snippet}”</blockquote>}
+      {activeCitation?.doc_id === document.id && <blockquote className="p-4 text-xs text-cyan-200 border-b border-slate-800">Source {activeCitation.label || "reference"}, page {activeCitation.page_number}: “{activeCitation.truncated_before ? "…" : ""}{activeCitation.snippet}{activeCitation.truncated_after ? "…" : ""}”</blockquote>}
       <div className="flex border-b border-slate-800 text-xs" role="tablist" aria-label="Source inspector">
         {(['pages', 'chunks', 'info', 'json'] as const).map(value => <button key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={`p-3 ${tab === value ? 'text-cyan-300' : 'text-slate-400'}`}>{({ pages: 'Source text', chunks: 'Chunks', info: 'Info', json: 'JSON' })[value]}</button>)}
       </div>
       <div className="p-4 overflow-y-auto space-y-4 text-xs">
         {error && <p role="alert" className="text-red-300">{error}</p>}
         {(tab === 'pages' || tab === 'chunks') && <>
+          {!loading && activeCitation?.doc_id === document.id && !chunks.some(chunk => citationHighlight(chunk, activeCitation)) && <p role="alert" className="text-amber-200">This reference does not match the current source index. Ask the question again to refresh its references.</p>}
           <p className="text-slate-400">Indexed text excerpts {selectedPage && tab === 'pages' ? `from page ${selectedPage}` : 'from this document'}. Chunk overlap may repeat text. This is not a rendering of the original PDF.</p>
-          {loading ? <p>Loading source text…</p> : visibleChunks.length === 0 ? <p>No indexed source text is available.</p> : visibleChunks.map(chunk => <article key={chunk.chunk_id} className="p-3 rounded-lg border border-slate-800 space-y-2"><h3 className="text-cyan-300">Page {chunk.page_number} · Chunk {chunk.chunk_index + 1}</h3><p className="whitespace-pre-wrap leading-relaxed">{chunk.content}</p></article>)}
+          {loading ? <p>Loading source text…</p> : visibleChunks.length === 0 ? <p>No indexed source text is available.</p> : visibleChunks.map(chunk => {
+            const highlighted = citationHighlight(chunk, activeCitation);
+            return <article key={chunk.chunk_id} className={`p-3 rounded-lg border space-y-2 ${highlighted ? 'border-cyan-500' : 'border-slate-800'}`}>
+              <h3 className="text-cyan-300">Page {chunk.page_number} · Chunk {chunk.chunk_index + 1}</h3>
+              <p className="text-slate-400">{chunk.chunking_version === 'page-spans-v2' ? `Extracted-page characters ${chunk.char_start}–${chunk.char_end} (end exclusive)` : 'Legacy source offsets; rebuild the index for exact references.'}</p>
+              <p className="whitespace-pre-wrap leading-relaxed">{highlighted ? <>{highlighted.before}<mark className="bg-cyan-300 text-slate-950">{highlighted.match}</mark>{highlighted.after}</> : chunk.content}</p>
+            </article>;
+          })}
         </>}
         {tab === 'info' && <dl className="space-y-3"><div><dt>File size</dt><dd>{formatBytes(document.file_size_bytes)}</dd></div><div><dt>Status</dt><dd>{document.status}</dd></div><div><dt>Summary</dt><dd>{document.summary || 'No summary available.'}</dd></div></dl>}
         {tab === 'json' && <>

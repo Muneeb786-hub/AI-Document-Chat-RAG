@@ -154,6 +154,7 @@ class DocumentService:
             raise DocumentProcessingException('Document indexing did not complete.')
         ready = document.model_copy(update={
             'status': 'ready', 'error_message': None, 'can_retry': False, 'searchable': True,
+            'index_id': self.vectors.COLLECTION_NAME,
             'page_count': metadata['page_count'], 'chunk_count': len(chunks),
             'summary': f"Indexed {len(chunks)} chunks across {metadata['page_count']} pages ({metadata['total_characters']} chars). Title: {metadata['title']}.",
         })
@@ -179,15 +180,15 @@ class DocumentService:
                     raise DocumentStorageException("The source file could not be stored. Retry ingestion or delete the failed document.") from exc
                 raise
 
-    async def retry(self, doc_id: str) -> DocumentItem:
+    async def retry(self, doc_id: str, force: bool = False) -> DocumentItem:
         async with self._lock(doc_id):
             record = self.repository.get(doc_id)
             if record is None or record.document.status == 'deleted':
                 raise HTTPException(404, 'Document not found.')
             if record.document.status not in {'error', 'ready'}:
                 raise HTTPException(409, 'Document is already processing or being deleted.')
-            if record.document.status == 'ready' and record.index_name == self.vectors.COLLECTION_NAME:
-                return record.document.model_copy(update={'searchable': True})
+            if record.document.status == 'ready' and record.index_name == self.vectors.COLLECTION_NAME and not force:
+                return record.document.model_copy(update={'searchable': True, 'index_id': record.index_name})
             if not await durable_io(self._source_available, record.document):
                 raise HTTPException(409, 'Source file is unavailable or has changed. Upload the original PDF again.')
             processing = record.document.model_copy(update={'status': 'processing', 'error_message': None, 'searchable': False, 'can_retry': False})
@@ -230,7 +231,7 @@ class DocumentService:
     def documents(self) -> list[DocumentItem]:
         result = []
         for record in self.repository.list():
-            document = record.document.model_copy()
+            document = record.document.model_copy(update={'index_id': record.index_name})
             document.searchable = document.status == 'ready' and record.index_name == self.vectors.COLLECTION_NAME
             document.can_retry = document.can_retry or (document.status == 'ready' and not document.searchable)
             result.append(document)
