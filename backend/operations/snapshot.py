@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -29,7 +30,16 @@ def validate_paths(*paths):
     return roots
 
 
-def backup(vectors, uploads, destination):
+def validate_release(release):
+    if (not isinstance(release,dict) or set(release) != {'git_revision','source_fingerprint'}
+            or not isinstance(release['git_revision'],str) or not re.fullmatch(r'[0-9a-f]{40}',release['git_revision'])
+            or not isinstance(release['source_fingerprint'],str) or not re.fullmatch(r'[0-9a-f]{64}',release['source_fingerprint'])):
+        raise ValueError('Invalid snapshot release identity')
+
+
+def backup(vectors, uploads, destination, release=None):
+    if release is not None:
+        validate_release(release)
     vectors, uploads, destination = validate_paths(vectors, uploads, destination)
     if not vectors.is_dir() or not uploads.is_dir() or destination.exists():
         raise ValueError('Storage must exist and snapshot destination must not exist')
@@ -40,18 +50,27 @@ def backup(vectors, uploads, destination):
         for name, source in [('vectors', vectors), ('uploads', uploads)]:
             inventory(source)  # Reject links before following any filesystem content.
             shutil.copytree(source, staging / name, ignore=shutil.ignore_patterns('.workspace.lock'))
-        manifest = {'version': 1, 'files': inventory(staging)}
+        manifest = {'version': 2 if release is not None else 1, 'files': inventory(staging)}
+        if release is not None:
+            manifest['release'] = dict(release)
         (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2))
         staging.rename(destination)
 
 
-def restore(snapshot, vectors, uploads):
+def restore(snapshot, vectors, uploads, expected_release=None):
     snapshot, vectors, uploads = validate_paths(snapshot, vectors, uploads)
     manifest = json.loads((snapshot / 'manifest.json').read_text())
     actual = inventory(snapshot)
     actual.pop('manifest.json', None)
-    if manifest.get('version') != 1 or manifest.get('files') != actual:
+    if manifest.get('version') not in (1,2) or manifest.get('files') != actual:
         raise ValueError('Snapshot integrity validation failed')
+    if manifest['version'] == 2:
+        validate_release(manifest.get('release'))
+        validate_release(expected_release)
+        if manifest['release'] != expected_release:
+            raise ValueError('Snapshot release does not match the target checkout')
+    elif expected_release is not None:
+        raise ValueError('Legacy snapshot has no release identity to verify')
     if not (snapshot / 'vectors').is_dir() or not (snapshot / 'uploads').is_dir():
         raise ValueError('Snapshot is missing storage directories')
     if any(path.exists() and any(path.iterdir()) for path in (vectors, uploads)):
@@ -68,11 +87,19 @@ def main():
     parser.add_argument('--vectors', required=True, type=Path)
     parser.add_argument('--uploads', required=True, type=Path)
     parser.add_argument('--snapshot', required=True, type=Path)
+    parser.add_argument('--release-root',type=Path)
+    parser.add_argument('--release-manifest',type=Path)
     args = parser.parse_args()
+    if bool(args.release_root) != bool(args.release_manifest):
+        parser.error('Use --release-root and --release-manifest together')
+    release = None
+    if args.release_manifest:
+        from operations.release import verified_checkout
+        release = verified_checkout(args.release_root,json.loads(args.release_manifest.read_text()))
     if args.operation == 'backup':
-        backup(args.vectors, args.uploads, args.snapshot)
+        backup(args.vectors, args.uploads, args.snapshot, release=release)
     else:
-        restore(args.snapshot, args.vectors, args.uploads)
+        restore(args.snapshot, args.vectors, args.uploads, expected_release=release)
     print(args.operation + ' completed')
 
 

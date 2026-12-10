@@ -49,6 +49,16 @@ def verify_report(root, report, revision):
         raise ValueError('Release manifest does not match this commit and source tree')
 
 
+
+def verified_checkout(root, report):
+    root = Path(root).resolve()
+    revision = subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()
+    if subprocess.check_output(['git','-C',str(root),'status','--porcelain','--untracked-files=all'],text=True).strip():
+        raise ValueError('Release verification requires a clean checkout')
+    verify_report(root,report,revision)
+    return {'git_revision':report['git_revision'],'source_fingerprint':report['source_fingerprint']}
+
+
 def main():
     parser = argparse.ArgumentParser(description='Generate or verify source-only release provenance; makes no network/provider calls.')
     parser.add_argument('--root',required=True,type=Path)

@@ -57,6 +57,22 @@ def test_cli_requires_clean_checkout_and_external_output(source):
     assert generated.returncode == 0, generated.stderr
     verified = subprocess.run(command+['--verify',str(output)],capture_output=True,text=True,cwd=__import__('pathlib').Path(__file__).resolve().parents[1])
     assert verified.returncode == 0, verified.stderr
+    backend = __import__('pathlib').Path(__file__).resolve().parents[1]
+    vectors, uploads = source.parent/(source.name+'-vectors'), source.parent/(source.name+'-uploads')
+    vectors.mkdir(); uploads.mkdir()
+    (vectors/'index.txt').write_text('synthetic-index')
+    (uploads/'source.pdf').write_bytes(b'synthetic-source')
+    snapshot = source.parent/(source.name+'-snapshot')
+    common = ['--release-root',str(source),'--release-manifest',str(output),'--snapshot',str(snapshot)]
+    backed = subprocess.run([sys.executable,'-m','operations.snapshot','backup','--vectors',str(vectors),
+                            '--uploads',str(uploads)]+common,cwd=backend,capture_output=True,text=True)
+    assert backed.returncode == 0, backed.stderr
+    restored_vectors = source.parent/(source.name+'-restored-vectors')
+    restored_uploads = source.parent/(source.name+'-restored-uploads')
+    restored = subprocess.run([sys.executable,'-m','operations.snapshot','restore','--vectors',str(restored_vectors),
+                              '--uploads',str(restored_uploads)]+common,cwd=backend,capture_output=True,text=True)
+    assert restored.returncode == 0, restored.stderr
+    assert (restored_uploads/'source.pdf').read_bytes() == b'synthetic-source'
     unsafe = subprocess.run(command+['--output',str(source/'manifest.json')],capture_output=True,text=True,cwd=__import__('pathlib').Path(__file__).resolve().parents[1])
     assert unsafe.returncode != 0 and not (source/'manifest.json').exists()
     (source/'backend/app/main.py').write_text('changed')
