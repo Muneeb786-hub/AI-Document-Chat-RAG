@@ -23,7 +23,7 @@ Document metadata persists in SQLite within the Chroma volume. Startup reconcile
 operations before serving requests. Use a single backend process: an OS workspace lock rejects a
 second writer, and rate-limit state is still process-local. Shared workers, backup automation and automated production rollout remain follow-up work. See `document-lifecycle.md` for coordinated backup/restore.
 Relative storage paths always resolve from the backend directory; absolute Docker paths are unchanged.
-Container healthchecks establish liveness. `/api/v1/ready` also checks metadata access and returns 503
+Container healthchecks gate storage readiness. `/api/v1/ready` also checks metadata access and returns 503
 when storage is unavailable; it does not establish retrieval accuracy or provider availability. No production
 rollout is authorized by local code changes alone.
 
@@ -38,8 +38,9 @@ anonymous denial, browser availability, upload/search, backend restart with pres
 retrieval of the same document ID and deletion. CI removes only its own disposable Compose volumes.
 It receives no production credentials and does not publish images or deploy to a server.
 
-Backend direct dependencies are pinned to the versions tested locally; transitive dependencies and
-base image tags still require a reviewed lock/digest update policy for fully reproducible builds.
+Backend direct and transitive versions are pinned with `requirements.txt` and `constraints.txt`.
+Both base images are pinned to verified multi-platform index digests. Update these deliberately
+and rerun CI; pins reduce drift but do not constitute a vulnerability audit.
 Python 3.12 and Node 22 are used by Docker and CI. Both ports bind to loopback by default. Containers
 drop Linux capabilities, disallow privilege escalation, use an init process and allow graceful shutdown.
 Backend startup gating uses `/ready`; liveness remains separately available at `/health`.
@@ -60,5 +61,37 @@ a chosen hosting target and remain unconfigured. Single-worker/shared-token limi
 Compose uses project-scoped container names so an isolated verification project can coexist with an
 existing stopped workspace. Local verification on Docker Desktop (Linux ARM64) built both images and
 passed readiness, anonymous denial, upload/retrieval, restart persistence and deletion checks in a
-separate demo project. This does not substitute for the Linux AMD64 GitHub runner: hosted Actions
-remains blocked until the repository owner's billing lock is resolved.
+separate demo project. This does not substitute for the Linux AMD64 GitHub runner: hosted Actions also passed the Linux AMD64 test and container jobs after the billing lock cleared.
+
+## Offline backup and restore (no paid services)
+
+Stop the backend first and keep it stopped until the operation finishes. From `backend/`, use the
+exact namespace directories containing SQLite, vectors and source PDFs. In demo mode these end in
+`demo/`. Do not take a live filesystem copy of SQLite/Chroma while a writer is active.
+
+```sh
+python -m operations.snapshot backup --vectors /path/to/vectors/demo --uploads /path/to/uploads/demo --snapshot /backups/release-001
+python -m operations.snapshot restore --vectors /restore/vectors/demo --uploads /restore/uploads/demo --snapshot /backups/release-001
+```
+
+The utility uses the same workspace lock as the backend, copies both stores, records SHA-256 hashes,
+rejects symbolic links/nested paths and publishes the snapshot only after copying succeeds. Restore
+validates every file before writing, requires empty destinations and never overwrites an existing
+workspace. Keep the backend stopped until both restore copies complete. An interrupted restore is
+not automatically rolled back: use fresh empty destinations and retry, then reconfigure storage paths.
+The snapshot includes source content; keep it private and use your OS/disk encryption. It contains no
+application environment files, and invokes no providers. For named Docker volumes, use an offline
+container with both volumes and a writable private backup directory mounted; the same module is
+included in the backend image. Do not change ownership of an existing volume without a backup.
+
+## P2 status and no-cost boundary
+
+The repository now has build/test gates, dependency constraints, digest-pinned containers, runtime
+security/readiness checks, restart persistence checks, and tested offline recovery tooling. Run all
+gates on the exact release commit. No cloud resources, domain, paid API calls or production rollout
+are provisioned. Local demo mode is the no-provider-cost path. Leave spending limits unchanged.
+
+A public HTTPS deployment, hosted backups, production secrets and automated rollout require an
+operator-selected target and are not marked complete here. Branch-protection settings also require
+repository configuration. Single-worker and shared-workspace limitations remain. This completes the
+repository-level P2 baseline, not a claim of enterprise production certification.
