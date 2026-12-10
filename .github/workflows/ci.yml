@@ -39,6 +39,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: frontend
+      - run: npm audit --audit-level=high
+        working-directory: frontend
       - run: npm test && npm run lint && npm run build
         working-directory: frontend
   containers:
@@ -63,5 +65,14 @@ jobs:
       - run: python scripts/deployment_smoke.py seed /tmp/smoke.json
       - run: docker compose restart backend && docker compose up -d --wait --wait-timeout 180
       - run: python scripts/deployment_smoke.py verify /tmp/smoke.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
       - if: always()
         run: docker compose down --volumes

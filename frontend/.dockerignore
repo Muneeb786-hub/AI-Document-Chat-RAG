@@ -13,3 +13,5 @@ yarn-error.log*
 !.env.example
 .venv/
 coverage/
+test-results/
+playwright-report/

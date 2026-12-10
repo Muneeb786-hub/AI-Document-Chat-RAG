@@ -55,7 +55,7 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
       </div>
       {activeCitation?.doc_id === document.id && <blockquote className="p-4 text-xs text-cyan-200 border-b border-slate-800">Source {activeCitation.label || "reference"}, page {activeCitation.page_number}: “{activeCitation.truncated_before ? "…" : ""}{activeCitation.snippet}{activeCitation.truncated_after ? "…" : ""}”</blockquote>}
       <div className="flex border-b border-slate-800 text-xs" role="tablist" aria-label="Source inspector">
-        {(['pages', 'chunks', 'info', 'json'] as const).map(value => <button key={value} role="tab" id={`source-tab-${value}`} aria-controls={`source-panel-${value}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} onKeyDown={event => {
+        {(['pages', 'chunks', 'info', 'json'] as const).map(value => <button key={value} autoFocus={value === 'pages'} role="tab" id={`source-tab-${value}`} aria-controls={`source-panel-${value}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} onKeyDown={event => {
           const tabs = ['pages', 'chunks', 'info', 'json'] as const;
           const index = tabIndexForKey(event.key, tabs.indexOf(value), tabs.length);
           if (index === null) return;

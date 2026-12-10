@@ -28,3 +28,37 @@ Regression tests exercise wrapping, Home/End, unrelated keys, component tab/pane
 keyboard activation/focus, loading semantics and safe error-reference handling. Backend, retrieval
 and Docker regressions remain CI gates. Full browser/screen-reader review and the later priorities
 above remain outstanding; this first increment does not mark all P4 work complete.
+
+## Browser acceptance completion
+
+Chromium acceptance tests now exercise the production Docker frontend/backend at 1280px and 768px:
+keyboard login, keyboard-triggered upload with a synthetic PDF, real demo retrieval, exact highlighted
+source text, tab Home/End behavior, focus restoration after inspector close, a deliberately failed
+SSE response, recovery on the next query and memory-only token clearing on reload. Test-created
+documents are deleted in cleanup; tests refuse a non-demo backend. The separate API smoke test
+continues to verify restart persistence, hashes and deletion with the same production containers.
+
+The upload zone is a named keyboard control, validation errors are alerts, and chat exposes a concise
+polite progress/completion status instead of announcing every streamed token. Stream failures append
+only validated server correlation IDs and continue to clear citations and success metrics.
+
+Tests run automatically in the existing container CI job with locally installed open-source Chromium.
+No third-party browser-testing account is used. Traces, video and screenshots are disabled; test
+fixtures are synthetic. Run against a disposable demo stack only:
+
+```sh
+cd frontend
+npm ci
+npx playwright install chromium
+WORKSPACE_ACCESS_TOKEN=your_disposable_demo_token npm run test:e2e
+```
+
+The security audit found existing dependency advisories during setup. Next.js and matching lint
+configuration were updated to 16.5.1 and compatible dependency fixes were applied without a forced
+major upgrade. The resulting npm audit had zero reported advisories at implementation time; this is
+a point-in-time dependency check, not a guarantee against future vulnerabilities.
+
+This completes the repository-level P4 baseline and its browser regressions. It does not certify
+WCAG compliance, mobile-phone layouts below the tested width, screen-reader compatibility across
+products or independently reviewed model accuracy. Those remain explicit review limits rather than
+claims inferred from automated tests. Use `portfolio-acceptance.md` when presenting the demo.

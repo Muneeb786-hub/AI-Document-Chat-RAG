@@ -63,8 +63,10 @@ export function ChatContainer({
     scrollBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isStreaming]);
 
+  const latest = messages[messages.length - 1];
   return (
     <div className="flex-1 flex flex-col h-full bg-slate-950/20 overflow-hidden relative">
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{isStreaming ? 'Response in progress.' : latest?.error ? 'Response failed. Review the error message.' : messages.length > 1 && latest?.role === 'assistant' ? 'Response complete. Review the answer and source references.' : 'Ready for a question.'}</p>
       {/* Top subtle fade gradient */}
       <div className="absolute top-0 left-0 right-0 h-6 bg-gradient-to-b from-[#090d16] to-transparent pointer-events-none z-10 opacity-70" />
 

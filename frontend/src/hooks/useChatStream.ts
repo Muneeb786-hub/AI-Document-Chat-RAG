@@ -1,7 +1,7 @@
 'use client';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { ChatMessage, Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
-import { responseError, workspaceFetch } from '@/lib/api';
+import { responseError, workspaceFetch, requestReference } from '@/lib/api';
 import { readSSE } from '@/lib/sse';
 
 const welcome = (): ChatMessage => ({
@@ -31,6 +31,7 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
     let firstToken: number | undefined;
     let text = '';
     let completed = false;
+    let reference = '';
     const update = (patch: Partial<ChatMessage>) => setMessages(prev => prev.map(msg => msg.id === id ? { ...msg, ...patch } : msg));
     setMessages(prev => [...prev,
       { id: crypto.randomUUID(), role: 'user', content: prompt.trim(), timestamp },
@@ -42,6 +43,7 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({ query: prompt, document_ids: selectedDocIds, top_k: settings.topK, score_threshold: settings.scoreThreshold, temperature: settings.temperature }),
       });
+      reference = requestReference(response);
       if (!response.ok) throw await responseError(response);
       if (!response.body) throw new Error('No response stream was received.');
       for await (const data of readSSE(response.body)) {
@@ -57,7 +59,8 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
       update({ isStreaming: false, metrics: { durationMs: Math.round(performance.now() - start), ...(firstToken === undefined ? {} : { timeToFirstTokenMs: Math.round(firstToken - start) }) } });
     } catch (err) {
       const stopped = controller.signal.aborted;
-      const detail = stopped ? 'Response stopped.' : (err instanceof Error ? err.message : 'The request failed.');
+      const message = err instanceof Error ? err.message : 'The request failed.';
+      const detail = stopped ? 'Response stopped.' : message + (reference && !message.endsWith(reference) ? reference : '');
       update({ content: text ? `${text}\n\n**${detail}**` : detail, isStreaming: false, error: !stopped, citations: [], metrics: undefined });
     } finally {
       if (abortRef.current === controller) { abortRef.current = null; setIsStreaming(false); }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ChatContainer } from '@/components/chat/ChatContainer';
@@ -37,6 +37,16 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
 
   const [ragSettings, setRagSettings] = useState<RAGSettings>(DEFAULT_RAG_SETTINGS);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const inspectorTrigger = useRef<HTMLElement | null>(null);
+  const rememberInspectorTrigger = () => {
+    inspectorTrigger.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
+  };
+  const closeInspector = () => {
+    setIsInspectorOpen(false);
+    requestAnimationFrame(() => {
+      if (inspectorTrigger.current?.isConnected) inspectorTrigger.current.focus({ preventScroll: true });
+    });
+  };
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -70,6 +80,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
 
   // When a citation badge in chat is clicked, set the active citation and open the inspector
   const handleCitationClick = (citation: Citation) => {
+    rememberInspectorTrigger();
     setActiveCitation(citation);
     setIsInspectorOpen(true);
     const targetDoc = documents.find((d) => d.id === citation.doc_id);
@@ -121,6 +132,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
           onSelectAll={selectAllDocuments}
           onClearAll={clearDocumentSelection}
           onSelectPreview={(doc) => {
+            rememberInspectorTrigger();
             setActivePreviewDoc(doc);
             setActiveCitation(null);
             setIsInspectorOpen(true);
@@ -164,7 +176,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
               demoMode={demoMode}
               document={activePreviewDoc}
               activeCitation={activeCitation}
-              onClose={() => setIsInspectorOpen(false)}
+              onClose={closeInspector}
             />
           </aside>
         )}

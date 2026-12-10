@@ -65,6 +65,15 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
     <div className="space-y-3">
       {/* Drag & Drop Zone */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Upload PDF"
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragOver(true);
@@ -124,7 +133,7 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
 
       {/* Error Alert */}
       {errorMessage && (
-        <div className="flex items-center space-x-2 p-2.5 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-xs">
+        <div role="alert" className="flex items-center space-x-2 p-2.5 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-xs">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span className="truncate">{errorMessage}</span>
         </div>
