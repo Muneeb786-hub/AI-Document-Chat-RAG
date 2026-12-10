@@ -11,6 +11,7 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +23,13 @@ jobs:
       - run: python -m pytest -q backend/tests
       - run: python -m evaluation.run --output /tmp/retrieval-report.json
         working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrieval-evaluation
+          path: /tmp/retrieval-report.json
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -34,6 +42,7 @@ jobs:
   containers:
     needs: tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       APP_MODE: demo
       WORKSPACE_ACCESS_TOKEN: ci-disposable-workspace-token-xxxxxxxxxxxxxxxxxxxxxxxx
@@ -47,6 +56,8 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose build --pull
       - run: docker compose up -d --wait --wait-timeout 180
+      - run: docker compose exec -T backend python -c "import os; assert os.getuid() != 0"
+      - run: docker compose exec -T frontend node -e "if(process.getuid() === 0) process.exit(1)"
       - run: python scripts/deployment_smoke.py seed /tmp/smoke.json
       - run: docker compose restart backend && docker compose up -d --wait --wait-timeout 180
       - run: python scripts/deployment_smoke.py verify /tmp/smoke.json

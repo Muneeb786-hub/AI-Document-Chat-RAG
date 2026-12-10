@@ -19,5 +19,12 @@ def test_compose_projects_do_not_claim_global_container_names():
         assert result.returncode == 0, 'Compose configuration failed'
         config = json.loads(result.stdout)
         assert all('container_name' not in service for service in config['services'].values())
+        for service in config['services'].values():
+            assert service['init'] is True
+            assert 'ALL' in service['cap_drop']
+            assert 'no-new-privileges:true' in service['security_opt']
+            assert all(port['host_ip'] == '127.0.0.1' for port in service['ports'])
+        assert '/ready' in str(config['services']['backend']['healthcheck']['test'])
+        assert config['services']['frontend']['depends_on']['backend']['condition'] == 'service_healthy'
         configs.append(config)
     assert configs[0]['volumes']['chroma_data']['name'] != configs[1]['volumes']['chroma_data']['name']

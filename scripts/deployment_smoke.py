@@ -43,6 +43,12 @@ def main():
         state.write_text(json.dumps(document))
     else:
         document = json.loads(state.read_text())
+    restored = next(item for item in request('/documents')['documents'] if item['id'] == document['id'])
+    for field in ('content_sha256', 'created_at', 'page_count', 'chunk_count'):
+        assert restored[field] == document[field], 'Persisted metadata changed: ' + field
+    assert restored['status'] == 'ready' and restored['searchable']
+    source = request('/documents/' + document['id'] + '/chunks')['chunks']
+    assert source and all(chunk['char_end'] - chunk['char_start'] == len(chunk['content']) for chunk in source)
     payload = json.dumps({'query':'Lyra backup retention', 'document_ids':[document['id']], 'score_threshold':0.1, 'top_k':1}).encode()
     result = request('/documents/query', payload, 'POST')
     assert result['chunks'][0]['doc_id'] == document['id']
