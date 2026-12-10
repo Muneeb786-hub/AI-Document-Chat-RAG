@@ -56,3 +56,9 @@ Local validation cannot establish container behavior without a running Docker da
 build and container smoke results as release blockers. This first P2 increment supplies CI and a release
 procedure; registry publishing, protected production environments and deployment credentials require
 a chosen hosting target and remain unconfigured. Single-worker/shared-token limitations still apply.
+
+Compose uses project-scoped container names so an isolated verification project can coexist with an
+existing stopped workspace. Local verification on Docker Desktop (Linux ARM64) built both images and
+passed readiness, anonymous denial, upload/retrieval, restart persistence and deletion checks in a
+separate demo project. This does not substitute for the Linux AMD64 GitHub runner: hosted Actions
+remains blocked until the repository owner's billing lock is resolved.

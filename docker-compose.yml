@@ -4,7 +4,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: rag_backend
     restart: unless-stopped
     init: true
     security_opt:
@@ -51,7 +50,6 @@ services:
       dockerfile: Dockerfile
       args:
         - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8008}
-    container_name: rag_frontend
     restart: unless-stopped
     init: true
     security_opt:
