@@ -26,12 +26,17 @@ class OpenAILLMService(BaseLLMService):
                 max_completion_tokens=2048, stream=True,
             )
             emitted = False
+            completed = False
             async for chunk in stream:
                 if chunk.choices and chunk.choices[0].delta.content:
                     emitted = True
                     yield chunk.choices[0].delta.content
+                if chunk.choices and getattr(chunk.choices[0], "finish_reason", None) == "stop":
+                    completed = True
                 if chunk.choices and getattr(chunk.choices[0], "finish_reason", None) in {"length", "content_filter"}:
                     raise LLMServiceException("The AI response could not be completed.")
+            if not completed:
+                raise LLMServiceException("The AI response ended before completion was confirmed.")
             if not emitted:
                 raise LLMServiceException("The AI provider returned no answer.")
         except Exception as exc:

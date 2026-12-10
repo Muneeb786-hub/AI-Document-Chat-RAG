@@ -46,7 +46,10 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
                 batch = texts[start:start+64]
                 response = await self._client.embeddings.create(model=self._model, input=batch, dimensions=self._dimension)
                 data = sorted(response.data, key=lambda item: item.index)
-                if len(data) != len(batch) or any(len(item.embedding) != self._dimension for item in data):
+                if (len(data) != len(batch) or [item.index for item in data] != list(range(len(batch)))
+                        or any(len(item.embedding) != self._dimension
+                               or any(not math.isfinite(value) for value in item.embedding)
+                               or not any(value != 0 for value in item.embedding) for item in data)):
                     raise ValueError("Unexpected embedding response dimensions or count")
                 vectors.extend(item.embedding for item in data)
             return vectors
