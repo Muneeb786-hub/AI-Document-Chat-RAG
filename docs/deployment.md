@@ -21,8 +21,7 @@ fallback vectors; re-upload source PDFs into the versioned index.
 
 Document metadata persists in SQLite within the Chroma volume. Startup reconciles incomplete
 operations before serving requests. Use a single backend process: an OS workspace lock rejects a
-second writer, and rate-limit state is still process-local. Shared workers, backup automation and a
-deployment pipeline remain follow-up work. See `document-lifecycle.md` for coordinated backup/restore.
+second writer, and rate-limit state is still process-local. Shared workers, backup automation and automated production rollout remain follow-up work. See `document-lifecycle.md` for coordinated backup/restore.
 Relative storage paths always resolve from the backend directory; absolute Docker paths are unchanged.
 Container healthchecks establish liveness. `/api/v1/ready` also checks metadata access and returns 503
 when storage is unavailable; it does not establish retrieval accuracy or provider availability. No production
@@ -30,3 +29,30 @@ rollout is authorized by local code changes alone.
 
 When running Uvicorn directly, use `--no-proxy-headers`; only enable proxy header processing with an
 explicit trusted proxy allowlist. Do not publish the workspace token through `NEXT_PUBLIC_` settings.
+
+## P2 build and release gates
+
+`.github/workflows/ci.yml` runs backend regressions and the offline retrieval benchmark, frontend
+regressions/lint/production build, then builds both containers. A disposable demo workspace checks
+anonymous denial, browser availability, upload/search, backend restart with preserved volumes,
+retrieval of the same document ID and deletion. CI removes only its own disposable Compose volumes.
+It receives no production credentials and does not publish images or deploy to a server.
+
+Backend direct dependencies are pinned to the versions tested locally; transitive dependencies and
+base image tags still require a reviewed lock/digest update policy for fully reproducible builds.
+Python 3.12 and Node 22 are used by Docker and CI. Both ports bind to loopback by default. Containers
+drop Linux capabilities, disallow privilege escalation, use an init process and allow graceful shutdown.
+Backend startup gating uses `/ready`; liveness remains separately available at `/health`.
+
+For a release, require the workflow to pass on the exact commit (configure branch protection in
+GitHub), back up both volumes together with the backend stopped, build the frontend with its public
+HTTPS API origin, then deploy behind a TLS reverse proxy. Preserve volume names/project identity.
+Do not use `docker compose down --volumes` on a real workspace. Roll back application images only
+with a compatible schema/index; restore a coordinated backup if storage compatibility changed.
+The frontend public API origin is baked into its build: changing the runtime variable alone cannot
+change it. Allow long response/read timeouts and disable proxy buffering for streamed chat.
+
+Local validation cannot establish container behavior without a running Docker daemon. Treat CI image
+build and container smoke results as release blockers. This first P2 increment supplies CI and a release
+procedure; registry publishing, protected production environments and deployment credentials require
+a chosen hosting target and remain unconfigured. Single-worker/shared-token limitations still apply.

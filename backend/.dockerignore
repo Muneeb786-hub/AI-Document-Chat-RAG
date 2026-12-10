@@ -7,3 +7,8 @@ data/
 .gitignore
 .env
 .DS_Store
+
+.env*
+!.env.example
+.venv/
+coverage/

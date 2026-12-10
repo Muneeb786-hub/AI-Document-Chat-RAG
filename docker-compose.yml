@@ -6,6 +6,12 @@ services:
       dockerfile: Dockerfile
     container_name: rag_backend
     restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
     ports:
       - "127.0.0.1:8008:8000"
     environment:
@@ -20,6 +26,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
+      - ANONYMIZED_TELEMETRY=False
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
       - CHROMA_PERSIST_DIRECTORY=/app/data/chroma_db
       - UPLOAD_DIRECTORY=/app/data/uploads
@@ -29,7 +36,7 @@ services:
       - chroma_data:/app/data/chroma_db
       - uploads_data:/app/data/uploads
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/ready')"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -46,8 +53,14 @@ services:
         - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8008}
     container_name: rag_frontend
     restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
     ports:
-      - "3002:3002"
+      - "127.0.0.1:3002:3002"
     environment:
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8008}
       - PORT=3002
