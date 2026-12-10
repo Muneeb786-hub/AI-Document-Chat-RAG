@@ -26,12 +26,12 @@ export function generateMarkdownReport(
     md += `${msg.content}\n\n`;
 
     if (msg.citations && msg.citations.length > 0) {
-      md += `#### Grounded Source Citations:\n`;
+      md += `#### Retrieved Source References:\n`;
       msg.citations.forEach((c: Citation, cIdx: number) => {
         md += `- **[${cIdx + 1}] ${c.doc_name} (Page ${c.page_number})**\n`;
         md += `  > "${c.snippet}"\n`;
         if (c.score) {
-          md += `  *Relevance Confidence: ${(c.score * 100).toFixed(1)}%*\n`;
+          md += `  *Retrieval score: ${(c.score * 100).toFixed(1)}%*\n`;
         }
       });
       md += `\n`;
@@ -101,6 +101,10 @@ export function exportChatAsJSON(messages: ChatMessage[], documents: DocumentIte
 /**
  * Trigger styled print preview dialog to save as PDF.
  */
+export function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem[]): void {
   if (messages.length === 0) return;
 
@@ -109,12 +113,14 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
 
   const printWindow = window.open('', '_blank');
   if (!printWindow) return;
+  printWindow.opener = null;
 
   let html = `
     <!DOCTYPE html>
     <html>
       <head>
         <title>Document Chat Intelligence Report</title>
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
         <style>
           body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -136,8 +142,8 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
       <body>
         <h1>Document Chat Intelligence Report</h1>
         <div class="meta">
-          <strong>Generated:</strong> ${dateStr} | 
-          <strong>Corpus:</strong> ${docNames} | 
+          <strong>Generated:</strong> ${dateStr} |
+          <strong>Corpus:</strong> ${escapeHtml(docNames)} |
           <strong>Total Exchanges:</strong> ${messages.length}
         </div>
   `;
@@ -150,15 +156,15 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
     html += `
       <div class="message ${cls}">
         <div class="author">${author} (#${idx + 1})</div>
-        <div class="content">${msg.content.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+        <div class="content">${escapeHtml(msg.content)}</div>
     `;
 
     if (msg.citations && msg.citations.length > 0) {
-      html += `<div class="citations"><strong>Grounded Sources:</strong>`;
+      html += `<div class="citations"><strong>Retrieved Sources:</strong>`;
       msg.citations.forEach((c, cIdx) => {
         html += `
           <div class="citation-item">
-            [${cIdx + 1}] <strong>${c.doc_name}</strong> — Page ${c.page_number}: <em>"${c.snippet}"</em>
+            [${cIdx + 1}] <strong>${escapeHtml(c.doc_name)}</strong> — Page ${escapeHtml(String(c.page_number))}: <em>"${escapeHtml(c.snippet)}"</em>
           </div>
         `;
       });

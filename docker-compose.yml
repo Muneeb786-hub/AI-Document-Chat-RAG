@@ -7,7 +7,7 @@ services:
     container_name: rag_backend
     restart: unless-stopped
     ports:
-      - "8008:8000"
+      - "127.0.0.1:8008:8000"
     environment:
       - PROJECT_NAME=AI Document Chat (RAG)
       - ENVIRONMENT=production
@@ -15,6 +15,8 @@ services:
       - API_V1_STR=/api/v1
       - BACKEND_HOST=0.0.0.0
       - BACKEND_PORT=8000
+      - APP_MODE=${APP_MODE:-live}
+      - WORKSPACE_ACCESS_TOKEN=${WORKSPACE_ACCESS_TOKEN:?Set WORKSPACE_ACCESS_TOKEN before starting}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
@@ -22,7 +24,7 @@ services:
       - CHROMA_PERSIST_DIRECTORY=/app/data/chroma_db
       - UPLOAD_DIRECTORY=/app/data/uploads
       - MAX_FILE_SIZE_MB=25
-      - BACKEND_CORS_ORIGINS=["http://localhost:3000","http://localhost:3001","http://localhost:3002","http://localhost:8008","http://127.0.0.1:3002"]
+      - BACKEND_CORS_ORIGINS=${BACKEND_CORS_ORIGINS:-["http://localhost:3002"]}
     volumes:
       - chroma_data:/app/data/chroma_db
       - uploads_data:/app/data/uploads
@@ -35,19 +37,19 @@ services:
     networks:
       - rag_network
 
-  # Next.js 14 Frontend Application
+  # Next.js Frontend Application
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=http://localhost:8008
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8008}
     container_name: rag_frontend
     restart: unless-stopped
     ports:
       - "3002:3002"
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8008
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8008}
       - PORT=3002
     depends_on:
       backend:

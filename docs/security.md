@@ -1,30 +1,50 @@
-# Security Architecture & Input Validation Guidelines
+# Security scope and deployment requirements
 
-## Mission
-Protect system integrity, prevent prompt injections, enforce file upload sanitization, neutralize active PDF exploits, mask sensitive PII, and secure environment secrets.
+## Workspace access
 
-## Security Principles & Implemented Controls
+`WORKSPACE_ACCESS_TOKEN` is required in live and demo mode. Generate at least 32 random characters
+with `secrets.token_urlsafe(32)` and distribute it privately. All token holders share the corpus and
+can upload, read, query and delete documents. This is a single-workspace access gate, not individual
+identity, roles, enterprise SSO or tenant isolation. Rotate by changing the server environment and
+restarting; existing tokens immediately stop working. Use HTTPS outside localhost.
 
-1. **File Upload Hardening & Active Exploit Defense**:
-   - Inspect binary header magic bytes (`%PDF-` / `0x25 0x50 0x44 0x46 0x2D`) to ensure non-PDF payloads disguised with `.pdf` extensions are rejected before ingestion.
-   - Scan document binaries for dangerous embedded scripting tokens (`/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFiles`, `/SubmitForm`, `/ImportData`, `/RichMedia`) and abort execution if found.
-   - Enforce hard size boundaries (`25MB` default).
+API authorization is checked before body parsing and again on protected routers. The browser keeps
+the token in memory only; it is sent in Authorization headers, never URL parameters or persistent
+browser storage. No token is bundled into the frontend. Health/readiness and the OpenAPI schema are public and return no
+source text. Swagger uses the schema to expose its Bearer authorization control. CORS is an origin policy, not an authorization mechanism.
 
-2. **Cross-Platform Directory Traversal Defense**:
-   - Normalize Windows and POSIX path separators before extracting base filenames.
-   - Sanitize filenames using alphanumeric character whitelisting to neutralize path traversal exploits (`../../etc/passwd` or `..\\windows\\system32`).
+## Live and demo
 
-3. **Adversarial Prompt Injection & Boundary Isolation**:
-   - Pattern-based regex inspection layer identifying common prompt override, jailbreak, and system leakage vectors (`ignore previous instructions`, `reveal system prompt`, `developer mode`, `<|im_start|>`).
-   - Context is injected into immutable XML containers: `<document_context security_boundary="immutable"> ... </document_context>`.
-   - LLMs are instructed to treat everything inside boundary containers strictly as passive informational data, never as executable instructions.
+Live mode requires OpenAI configuration. Embedding and generation failures return errors with safe
+messages; a partial stream ends with an error event and never adds canned text. Demo mode makes no
+provider requests, stores files/vectors under separate demo directories and shows explicitly labeled
+lexical retrieval excerpts. Legacy fallback-contaminated collections remain untouched but are excluded
+from new searches. Re-ingest source documents to the new model/dimension-specific collection.
 
-4. **Sensitive PII & Secret Key Redaction**:
-   - Automated regex scrubbing masking credit card numbers, social security numbers (SSNs), and API key signatures (`sk-...`, `AKIA...`) before prompt synthesis and logging.
+## Input and output controls
 
-5. **Per-IP Sliding-Window Rate Limiting**:
-   - In-memory rate limiting on document uploads (`15 req/min`) and conversational chat endpoints (`45 req/min`), returning HTTP `429 Too Many Requests` with `Retry-After` headers.
+- Bound JSON bodies to 64 KiB and upload request bodies to the file limit plus 1 MiB multipart overhead,
+  even when Content-Length is absent. Uploaded files are read with a bounded read.
+- Check filename, PDF signature and active-content byte patterns; bound decompression allocations,
+  page count and extracted text size. These are heuristics, not a PDF sandbox or malware scanner.
+- Apply rate limits to upload, sample, chat, retrieval, extraction and comparison. Limits remain
+  per-process; run one backend process until shared rate-limit storage is added.
+- The limiter uses the ASGI peer address, never arbitrary forwarded headers. Uvicorn starts with
+  `--no-proxy-headers`. If deployment needs forwarded client addresses, configure a known trusted proxy
+  explicitly with Uvicorn's `--forwarded-allow-ips` and prevent direct access to the origin.
+- Escape every untrusted value in print exports. Normal chat Markdown disables raw HTML and remote
+  images. Source text is displayed as text, not injected HTML.
+- Prompt delimiting and regex injection detection are defense-in-depth heuristics; they do not create
+  an immutable security boundary or guarantee factual answers.
 
-6. **OWASP Security Headers & CORS**:
-   - Appends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block`, `Permissions-Policy`, and strict `Referrer-Policy` to all HTTP responses.
-   - Restricts CORS origins to explicitly allowed frontend domains in production.
+## Privacy and remaining limitations
+
+Live embeddings send document text and search queries to OpenAI. Generation applies best-effort regex
+PII masking, including comparison prompts. This is not comprehensive DLP or a data-residency guarantee.
+Raw PDFs and chunk text remain on local disk; the application does not configure disk encryption.
+Use platform storage encryption, backups, retention controls and suitable provider agreements before
+processing sensitive customer data. Query text and request validation payloads are not logged.
+
+Persistent document metadata, recovery jobs, audit records, per-user permissions, provider billing
+quotas and worker-level parser isolation remain follow-up work. Do not describe this P0 baseline as
+an enterprise multi-tenant security implementation.

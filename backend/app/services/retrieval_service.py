@@ -58,13 +58,15 @@ class RetrievalService:
             - Formatted context string ready for LLM prompt injection.
         """
         query_str = query.strip()
+        if document_ids == []:
+            return [], ""
         if not query_str:
             return [], ""
 
         k = top_k or self.default_top_k
-        min_score = score_threshold if score_threshold is not None else 0.0
+        min_score = score_threshold if score_threshold is not None else self.default_threshold
 
-        logger.info("Executing semantic retrieval for query: '%s' (top_k=%d, doc_filter=%s, min_score=%.2f)", query_str, k, document_ids, min_score)
+        logger.info("Executing retrieval (top_k=%d, selected_documents=%s)", k, len(document_ids) if document_ids is not None else "all")
 
         # 1. Generate query embedding
         query_embedding = await embedding_service.embed_query(query_str)
@@ -83,11 +85,6 @@ class RetrievalService:
                 if chunk.similarity_score < min_score:
                     continue
             filtered_chunks.append(chunk)
-
-        # Fallback: if threshold was too strict and filtered everything out, keep the top match
-        if not filtered_chunks and raw_chunks:
-            logger.info("Threshold filtered all chunks; falling back to highest scoring chunk (%s)", str(raw_chunks[0].similarity_score))
-            filtered_chunks = [raw_chunks[0]]
 
         # 4. Format context blocks
         formatted_context = self.format_context_blocks(filtered_chunks)

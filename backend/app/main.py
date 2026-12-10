@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.core.exceptions import AppException
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.request_guard import RequestGuardMiddleware
 from app.api.v1.api import api_router
 
 
@@ -15,6 +16,7 @@ from app.api.v1.api import api_router
 async def lifespan(app: FastAPI):
     """Application lifespan events for startup and shutdown hooks."""
     logger.info("Initializing %s v%s...", settings.PROJECT_NAME, settings.VERSION)
+    settings.validate_runtime()
     settings.ensure_directories()
     logger.info("Storage directories initialized: %s | %s", settings.UPLOAD_DIRECTORY, settings.CHROMA_PERSIST_DIRECTORY)
     yield
@@ -26,7 +28,7 @@ def create_application() -> FastAPI:
     application = FastAPI(
         title=settings.PROJECT_NAME,
         version=settings.VERSION,
-        description="Production-grade Full-Stack Retrieval-Augmented Generation (RAG) backend service.",
+        description="Single-workspace document retrieval service with explicit live and demo modes.",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url=f"{settings.API_V1_STR}/openapi.json",
@@ -34,6 +36,7 @@ def create_application() -> FastAPI:
     )
 
     # Attach Enterprise Security Headers Middleware
+    application.add_middleware(RequestGuardMiddleware)
     application.add_middleware(SecurityHeadersMiddleware)
 
     # Configure CORS Middleware
@@ -62,14 +65,14 @@ def create_application() -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError):
-        logger.warning("Validation Error on %s: %s", request.url.path, exc.errors())
+        logger.warning("Request validation failed on %s", request.url.path)
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={
                 "error": {
                     "code": "VALIDATION_ERROR",
                     "message": "Invalid request payload schema.",
-                    "details": exc.errors(),
+                    "details": [{"loc": list(e["loc"]), "type": e["type"], "msg": e["msg"]} for e in exc.errors()],
                 }
             },
         )
@@ -91,4 +94,5 @@ if __name__ == "__main__":
         host=settings.BACKEND_HOST,
         port=settings.BACKEND_PORT,
         reload=settings.DEBUG,
+        proxy_headers=False,
     )

@@ -1,81 +1,45 @@
 # AI Document Chat (RAG) 🚀
 
-[![Next.js](https://img.shields.io/badge/Frontend-Next.js%2014-black?logo=next.js)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Frontend-Next.js%2016-black?logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?logo=typescript)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python)](https://www.python.org/)
 [![ChromaDB](https://img.shields.io/badge/Vector_DB-ChromaDB-FF4F00)](https://www.trychroma.com/)
 [![OpenAI](https://img.shields.io/badge/LLM-GPT--4o--mini-412991?logo=openai)](https://openai.com/)
-[![Pytest](https://img.shields.io/badge/Tests-Pytest%2025%2F25%20Passed-green?logo=pytest)](https://docs.pytest.org/)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker)](https://www.docker.com/)
+[![Pytest](https://img.shields.io/badge/Tests-Pytest-blue?logo=pytest)](https://docs.pytest.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker)](https://www.docker.com/)
 
-A production-grade, full-stack **Retrieval-Augmented Generation (RAG)** system designed to ingest, chunk, embed, and semantically query multi-page PDF documents. Features an interactive Next.js 14 split-pane workspace, low-latency Server-Sent Events (SSE) token streaming, citation grounding with page-level verification, and enterprise-grade security hardening.
+A single-workspace PDF retrieval application using Next.js 16, FastAPI, ChromaDB and OpenAI.
+Live mode streams AI responses with retrieved-source references. Explicit demo mode uses isolated
+lexical retrieval and displays real excerpts without AI generation. Workspace access requires a token.
 
----
+## Current features
 
-## 📑 Table of Contents
-- [System Overview](#-system-overview)
-- [Key Features](#-key-features)
-- [Security & Defense Architecture](#-security--defense-architecture)
-- [Architecture & Data Pipeline](#-architecture--data-pipeline)
-- [Tech Stack](#-tech-stack)
-- [Repository Structure](#-repository-structure)
-- [Quickstart & Local Setup](#-quickstart--local-setup)
-- [Docker Compose Deployment](#-docker-compose-deployment)
-- [REST & Streaming API Reference](#-rest--streaming-api-reference)
-- [Automated Testing Suite](#-automated-testing-suite)
-- [Engineering Standards & Design Decisions](#-engineering-standards--design-decisions)
-- [License](#-license)
+- PDF upload, page text extraction, chunking and vector indexing.
+- Document-scoped retrieval and streaming chat, with visible failures and no automatic mock fallback.
+- Source inspector showing actual indexed text, chunks and metadata.
+- Structured extraction validated against a schema in live mode.
+- Comparative summaries through the API; comparison matrices are not implemented.
+- Markdown, JSON and escaped print exports; keyboard command palette and theme controls.
+- Top-k, threshold and temperature controls; hybrid search is explicitly unavailable.
+- Measured duration and first-token latency; no synthetic confidence or throughput scores.
+- Explicit demo sample loader; the generated sample contains illustrative Transformer excerpts,
+  not a copy of the original research paper.
 
----
+Document metadata persistence, per-user authorization, OCR, claim-level citation verification,
+retrieval evaluation and a deployment pipeline remain follow-up work. See the security and deployment
+notes below before using customer documents.
 
-## 🌟 System Overview
+## Security scope
 
-Standard Large Language Models struggle with knowledge boundaries and hallucinate when queried about private, domain-specific, or recently updated enterprise documents. 
+All document and chat endpoints require a workspace Bearer token, including demo mode.
+Public health/readiness probes contain no document content. Upload request bodies and PDF expansion
+are bounded. Print export escapes source content. Proxy headers are disabled by default.
 
-**AI Document Chat (RAG)** provides an end-to-end grounded document intelligence pipeline:
-1. **Ingestion & Validation**: Multi-page PDF text extraction, binary header magic bytes validation (`%PDF-`), and path traversal sanitization.
-2. **Segmentation**: Recursive sliding-window chunking preserving document page numbers and character offsets.
-3. **Vector Indexing**: High-dimensional vector embeddings stored in a persistent ChromaDB instance with cosine similarity metrics.
-4. **Semantic Retrieval**: Scoped multi-document querying with score thresholding.
-5. **Grounded Synthesis & Defense**: Adversarial prompt injection filtering, strict anti-hallucination prompt boundaries, real-time SSE token streaming, and verifiable page citations.
-
----
-
-## ✨ Key Features
-
-- 📄 **Page-Aware PDF Ingestion**: Extracts text page-by-page using PyMuPDF, tracking total characters, words, and document layout metadata.
-- ⚡ **1-Click Demo Document Loader**: Built-in sample technical specification (*"Attention Is All You Need"*) for immediate evaluation without locating a file.
-- ⚖️ **Cross-Document Comparative Analysis**: Select two or more documents in the corpus to generate structured, side-by-side comparative matrices with source citations.
-- 🛡️ **Multi-Layer Security Hardening**: Binary magic byte header verification, decompression bomb protection, zero-width evasion stripping, rate limiting, and prompt injection defense.
-- ✂️ **Sliding-Window Recursive Chunking**: Segments text along natural paragraph and sentence boundaries with configurable overlap (`CHUNK_SIZE = 1000`, `CHUNK_OVERLAP = 150`) to avoid context truncation.
-- 🧠 **Decoupled Provider Architecture**: Abstract base classes (`BaseEmbeddingService`, `BaseLLMService`) decouple application logic from third-party APIs, enabling drop-in local model replacement (Ollama, FastEmbed, vLLM).
-- ⚡ **Persistent ChromaDB Vector Store**: Local vector storage with `$in` array query filters for simultaneous multi-document retrieval.
-- 🌊 **Real-Time SSE Token Streaming**: Asynchronous token generation delivered chunk-by-chunk using `text/event-stream` for snappy conversational feedback.
-- 🎯 **Verifiable Citation Inspector**: Answers include source pills linking claims to specific document names, page numbers, and passage snippets.
-- 📑 **Multi-Format Report Export**: Download complete research conversations and source citations as formatted Markdown (`.md`), structured JSON (`.json`), or styled PDF/Print reports.
-- ⌨️ **Spotlight Command Palette (`Cmd+K`)**: Fast keyboard-driven command center for searching documents, triggering exports, running cross-document comparisons, and toggling system settings.
-- 📊 **Real-Time Telemetry & Confidence Badges**: Live streaming generation telemetry displayed per message (tokens/second, time-to-first-token latency, grounded confidence scores).
-- ⚙️ **Dynamic RAG Parameter Controls**: Real-time modal tuning for top-$k$ context chunks (1-10), similarity score thresholds (0.0-0.8), and model temperature.
-- 🎨 **Modern Dark-Mode Workspace**: 3-pane split layout built with Next.js 14 App Router, TypeScript, and Tailwind CSS.
-- 🐳 **Containerized Orchestration**: Multi-stage Dockerfiles for frontend and backend with `docker-compose.yml` for unified execution.
-
----
-
-## 🛡️ Security & Defense Architecture
-
-The application implements defense-in-depth security principles across all layers:
-
-1. **Binary Magic Bytes & File Integrity Validation**: Inspects the raw binary payload header (`%PDF-` / `0x25 0x50 0x44 0x46 0x2D`) to ensure disguised executables, scripts, or corrupted files are rejected before processing.
-2. **Decompression Bomb (Zip Bomb) Guard**: Evaluates internal compressed stream objects against strict expansion bounds (rejecting streams exceeding 150MB uncompressed memory footprint).
-3. **Path Traversal & Filename Sanitization**: Normalizes path separators and strips non-alphanumeric special characters to prevent directory traversal exploits (`../../etc/passwd`).
-4. **Adversarial Prompt Injection & Zero-Width Evasion Defense**: Strips zero-width evasion characters (`\u200B-\u200D`, `\uFEFF`), applies Unicode NFKC normalization to neutralize Cyrillic homoglyphs, and inspects queries for override patterns (`ignore previous instructions`, `reveal system prompt`, `developer mode`, `<|im_start|>`).
-5. **XML External Entity (XXE) Sanitizer**: Purges doctype and external entity directives (`<!ENTITY`, `SYSTEM`, `PUBLIC`) from embedded XMP document metadata streams.
-6. **Per-IP Sliding-Window Rate Limiting**: In-memory rate limiting on ingestion (`15 req/min`) and conversational query endpoints (`45 req/min`) returning HTTP `429 Too Many Requests` with `Retry-After` headers.
-7. **PII & Secrets Redaction**: Automatically scrubs API keys (`sk-...`, `AKIA...`), credit card numbers, US SSNs, and email addresses prior to LLM transmission.
-8. **OWASP Security Headers**: Custom middleware appending `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block`, and restrictive `Referrer-Policy`.
+These controls do not establish enterprise tenancy, comprehensive DLP, PDF malware detection,
+or guaranteed prompt-injection prevention. See `docs/security.md` for the current threat model.
 
 ---
 
@@ -83,7 +47,7 @@ The application implements defense-in-depth security principles across all layer
 
 ```mermaid
 flowchart TD
-    subgraph Client["Next.js 14 Client Workspace"]
+    subgraph Client["Next.js 16 Client Workspace"]
         UI["Split-Pane Chat & Document Library"]
         Hook["useChatStream Hook (SSE Client)"]
         Inspector["Citation Grounding Inspector"]
@@ -132,13 +96,13 @@ flowchart TD
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Frontend** | [Next.js 14](https://nextjs.org/) (React 19, TypeScript) | Modern split-pane workspace, App Router, responsive state management |
+| **Frontend** | [Next.js 16](https://nextjs.org/) (React 19, TypeScript) | Modern split-pane workspace, App Router, responsive state management |
 | **Styling** | [Tailwind CSS](https://tailwindcss.com/) | Custom dark-slate theme (`#090d16`), responsive drawer navigation |
 | **Backend** | [FastAPI](https://fastapi.tiangolo.com/) (Python 3.11) | High-concurrency async web framework with Pydantic v2 validation |
 | **PDF Extraction**| [PyMuPDF / fitz](https://pymupdf.readthedocs.io/) | High-speed page-by-page document parsing and text cleaning |
 | **Vector DB** | [ChromaDB](https://www.trychroma.com/) | Embedded vector store with persistent cosine similarity indexing |
-| **Embeddings** | OpenAI / Local Fallback | 1536-dimensional embeddings (`text-embedding-3-small`) |
-| **LLM Synthesis** | OpenAI GPT-4o-mini | Anti-hallucination grounded chat synthesis with SSE streaming |
+| **Embeddings** | OpenAI / Explicit Demo Lexical Search | 1536-dimensional embeddings (`text-embedding-3-small`) |
+| **LLM Synthesis** | OpenAI GPT-4o-mini | Document-context chat synthesis with SSE streaming |
 | **Testing** | [Pytest](https://docs.pytest.org/) & AnyIO / AsyncClient | Complete automated test suite covering chunking, vectors, and RAG |
 | **Containerization**| Docker & Docker Compose | Multi-stage production container builds |
 
@@ -188,7 +152,7 @@ AI-Document-Chat-RAG/
 │   │           ├── documents.py
 │   │           └── chat.py
 │   └── tests/                  # Pytest automated test suite
-└── frontend/                   # Next.js 14 Frontend Application
+└── frontend/                   # Next.js 16 Frontend Application
     ├── Dockerfile
     ├── package.json
     ├── next.config.ts
@@ -207,66 +171,73 @@ AI-Document-Chat-RAG/
 
 ---
 
-## ⚡ Quickstart & Local Setup
+## Quickstart: explicit live and demo modes
 
-### Prerequisites
-- **Python**: 3.10 or 3.11+
-- **Node.js**: 18.17+ or 20+
-- **OpenAI API Key** (optional for local mock testing; required for live GPT-4o generation)
+Use Python 3.11+ and Node.js 20.9+. Copy `.env.example` to the repository root as `.env`.
+The backend loads this file regardless of the working directory; `backend/.env`, when present,
+overrides it. Environment variables take precedence over both files.
 
-### 1. Clone the Repository
+Generate a workspace access token locally:
+
 ```bash
-git clone https://github.com/Muneeb786-hub/AI-Document-Chat-RAG.git
-cd AI-Document-Chat-RAG
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-### 2. Configure Environment Secrets
-```bash
-cp .env.example .env
-```
-Edit `.env` to include your OpenAI API key:
-```env
-OPENAI_API_KEY=sk-your-openai-key-here
-```
+Set `WORKSPACE_ACCESS_TOKEN` to the generated value. It must contain at least 32 characters.
+Do not commit it or place it in a `NEXT_PUBLIC_` variable. Enter it in the browser's workspace
+entry screen. The token is kept in memory and cleared on reload or disconnect.
 
-### 3. Start Backend Server
+This is a **single shared workspace**: every token holder can access and delete every document.
+Individual accounts, document roles and organization isolation are not implemented.
+
+- **Live:** set `APP_MODE=live` and a valid `OPENAI_API_KEY`. Provider failures return errors;
+  they never generate replacement vectors, answers, citations, or extraction records.
+- **Demo:** set `APP_MODE=demo`. No OpenAI calls are made. Search uses lexical feature hashing
+  and responses contain labeled excerpts from actual indexed chunks. Sample loading is demo-only;
+  AI JSON extraction requires live mode. Demo files/vectors use separate `demo/` storage directories.
+
+For local development:
+
 ```bash
 cd backend
 python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+source venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
-- API Health: `http://localhost:8000/api/v1/health`
-- Swagger UI Docs: `http://localhost:8000/docs`
 
-### 4. Start Frontend Application
-In a separate terminal:
+In another terminal:
+
 ```bash
 cd frontend
-npm install
-npm run dev -p 3002
+npm ci
+npm run dev
 ```
-- Open the application: [http://localhost:3002](http://localhost:3002)
 
----
+Open `http://localhost:3002`. The local frontend defaults to backend port 8000.
+For another API location, set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` before starting/building.
+This public variable is a browser URL, and is compiled into production builds.
 
-## 🐳 Docker Compose Deployment
-
-To build and run both services in an isolated containerized environment:
+For Docker:
 
 ```bash
 docker compose up --build
 ```
 
-- **Frontend App**: `http://localhost:3002`
-- **Backend API**: `http://localhost:8000`
-- **Persistent Volumes**: `./data/chroma_db` and `./data/uploads` automatically mount to named Docker volumes.
+The frontend uses port 3002; the backend is bound to `127.0.0.1:8008` on the host.
+The root `.env` example supplies `NEXT_PUBLIC_API_URL=http://localhost:8008` for this Docker setup.
+Use a reachable HTTPS API origin and appropriate `BACKEND_CORS_ORIGINS` when deploying remotely.
+Do not expose the token or provider key in frontend build arguments. See `docs/security.md`.
 
-To shut down:
-```bash
-docker compose down
-```
+### Existing data
+
+Legacy `document_chunks` collections are left untouched and are not searched by this version:
+older versions could mix real and hash-generated embeddings. Re-upload source PDFs into the new
+model/dimension-specific collection. No destructive migration is performed.
+
+Document metadata is still process-local. Restart recovery, durable ingestion jobs, and multi-worker
+metadata consistency remain P1 work. Run one backend process for now. Existing Docker volumes created
+by root may need ownership adjusted for the new non-root backend user before deployment.
 
 ---
 
@@ -288,7 +259,7 @@ docker compose down
 | `POST` | `/api/v1/documents/query` | Execute top-$k$ semantic similarity search across document corpus |
 | `POST` | `/api/v1/chat/stream` | Stream grounded RAG responses token-by-token via Server-Sent Events (SSE) |
 | `POST` | `/api/v1/chat/query` | Synchronous RAG endpoint returning full answer, citations, and source chunks |
-| `POST` | `/api/v1/chat/extract` | Extract verified structured JSON records (metrics, entities, dates) adhering to strict schemas |
+| `POST` | `/api/v1/chat/extract` | Extract verified structured JSON records (metrics, entities, dates) validated against output schemas |
 
 #### Example: Chat Stream Request (`POST /api/v1/chat/stream`)
 ```json
@@ -323,26 +294,42 @@ source venv/bin/activate
 pytest -v tests/
 ```
 
-### Test Coverage Highlights:
+### Existing test areas:
 - `test_health.py`: Liveness and readiness probe verification.
 - `test_pdf_extraction.py`: Page-by-page text parsing, character counting, and upload endpoint validation.
 - `test_chunking_and_vectors.py`: Recursive overlap chunking, vector dimension checks, and ChromaDB upsert/query.
 - `test_retrieval.py`: Cosine similarity search, threshold filtering, and cited context formatting.
 - `test_rag_pipeline.py`: Grounded prompt assembly, async token streaming, and SSE wire protocol.
-- `test_citations.py`: Citation deduplication, word-boundary snippet clipping, and page attribution.
+- `test_citations.py`: Snippet clipping and page attribution; claim-level support is not evaluated.
 - `test_multi_document.py`: Multi-document corpus querying, cross-document synthesis, and vector purge isolation.
 
 ---
 
 ## 📐 Engineering Standards & Design Decisions
 
-1. **Separation of Concerns**: Route handlers perform only input validation and serialization. All heavy operations (PDF parsing, chunking, embeddings, vector queries) live inside isolated service classes.
-2. **Strict Anti-Hallucination Grounding**: System prompts explicitly constrain answers to retrieved context passages. If context is insufficient, the system explicitly reports missing information rather than speculating.
-3. **Traceability**: Every generated answer is paired with exact document filenames and page numbers, enabling instant human verification.
-4. **Resilient Fallback Mode**: If an OpenAI API key is not supplied, the backend uses deterministic normalized vector generation and synthesis algorithms, ensuring full test suites run offline without third-party network dependencies.
+1. **Service modules**: Parsing, embedding, retrieval and generation have separate service modules; ingestion orchestration remains in document routes.
+2. **Grounding intent**: System prompts explicitly constrain answers to retrieved context passages. Empty retrieval returns a no-evidence response. Model grounding still requires evaluation.
+3. **Source references**: Retrieved chunks preserve document IDs and page numbers. References identify retrieval context; they do not prove every generated claim.
+4. **Explicit demo mode**: Offline tests use isolated demo storage. Live errors never switch providers or generate replacement output.
 
 ---
 
 ## 📄 License
 
 Distributed under the MIT License. See `LICENSE` for more information.
+
+## P0 regression checks
+
+```bash
+# From backend, with dependencies installed
+python -m pytest -q tests
+# From frontend
+npm test
+npm run lint
+npm run build
+```
+
+Tests isolate storage and clear provider credentials. Security regressions cover anonymous access,
+provider outages, partial streams, strict thresholds, malformed extraction, failed uploads/deletions,
+request limits, SSE byte fragmentation, and export escaping. The five frontend Node tests exercise
+the API client, SSE parser and print exporter; they are not browser component coverage.

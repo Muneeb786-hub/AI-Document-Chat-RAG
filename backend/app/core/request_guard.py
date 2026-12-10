@@ -1,0 +1,42 @@
+"""Reject unauthorized requests before multipart parsing and bound incoming bodies."""
+from fastapi import HTTPException
+from starlette.responses import JSONResponse
+from app.core.auth import check_workspace_token
+from app.core.config import settings
+
+
+class RequestGuardMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] == "OPTIONS":
+            return await self.app(scope, receive, send)
+        path = scope["path"]
+        prefix = settings.API_V1_STR
+        protected = path.startswith(prefix + "/") and path not in {prefix + "/health", prefix + "/ready", prefix + "/openapi.json"}
+        headers = dict(scope.get("headers", []))
+        if protected:
+            try:
+                check_workspace_token(headers.get(b"authorization", b"").decode("latin1"))
+            except HTTPException as exc:
+                return await JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)(scope, receive, send)
+        limit = settings.MAX_FILE_SIZE_MB * 1024 * 1024 + 1024 * 1024 if path == prefix + "/documents/upload" else 64 * 1024
+        try:
+            declared = int(headers.get(b"content-length", b"0"))
+        except ValueError:
+            return await JSONResponse({"detail": "Invalid Content-Length."}, status_code=400)(scope, receive, send)
+        if declared > limit:
+            return await JSONResponse({"detail": "Request body exceeds the allowed size."}, status_code=413)(scope, receive, send)
+        received = 0
+
+        async def bounded_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise HTTPException(413, "Request body exceeds the allowed size.")
+            return message
+
+        await self.app(scope, bounded_receive, send)

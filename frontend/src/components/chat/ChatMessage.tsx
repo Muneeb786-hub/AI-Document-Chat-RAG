@@ -10,7 +10,6 @@ import {
   BookOpen,
   Zap,
   Clock,
-  ShieldCheck,
   ThumbsUp,
   ThumbsDown,
   Search,
@@ -42,6 +41,7 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
 
   return (
     <div
+      role={message.error ? "alert" : undefined}
       className={`group relative flex items-start space-x-3.5 py-4 px-4 rounded-2xl transition-all duration-200 ${
         isAssistant
           ? 'bg-slate-900/40 border border-slate-800/60 hover:border-slate-700/80 shadow-sm'
@@ -129,7 +129,7 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
           </div>
         ) : (
           <div className="text-xs text-slate-200 leading-relaxed prose prose-invert max-w-none prose-p:my-1.5 prose-headings:my-2 prose-ul:my-1.5 prose-li:my-0.5 prose-pre:bg-slate-950 prose-pre:border prose-pre:border-slate-800 prose-code:text-cyan-300">
-            <ReactMarkdown>{message.content}</ReactMarkdown>
+            <ReactMarkdown skipHtml disallowedElements={['img']}>{message.content}</ReactMarkdown>
 
             {message.isStreaming && (
               <span className="inline-block w-2 h-4 ml-1 bg-cyan-400 animate-pulse align-middle rounded-sm" />
@@ -142,7 +142,7 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
           <div className="pt-2.5 mt-2 border-t border-slate-800/80 space-y-1.5">
             <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-slate-400">
               <BookOpen className="w-3 h-3 text-cyan-400" />
-              <span>Grounded Source Citations:</span>
+              <span>Retrieved Source References:</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {message.citations.map((citation, idx) => (
@@ -171,12 +171,6 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
               <span className="flex items-center space-x-1 px-2 py-0.5 rounded-md bg-slate-950/60 border border-slate-800 text-indigo-400">
                 <Clock className="w-2.5 h-2.5" />
                 <span>{message.metrics.timeToFirstTokenMs}ms TTFT</span>
-              </span>
-            )}
-            {message.metrics.averageConfidence && (
-              <span className="flex items-center space-x-1 px-2 py-0.5 rounded-md bg-slate-950/60 border border-slate-800 text-emerald-400">
-                <ShieldCheck className="w-2.5 h-2.5" />
-                <span>{message.metrics.averageConfidence}% Grounded</span>
               </span>
             )}
             {message.metrics.totalTokens && (

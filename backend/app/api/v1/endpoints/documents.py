@@ -1,6 +1,7 @@
 import os
+import asyncio
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 from fastapi import APIRouter, File, UploadFile, Depends, status, HTTPException
@@ -9,7 +10,7 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.core.exceptions import InvalidFileException, DocumentProcessingException
 from app.core.security import sanitize_filename, validate_pdf_magic_bytes
-from app.core.rate_limiter import rate_limit_upload_dependency
+from app.core.rate_limiter import rate_limit_upload_dependency, rate_limit_chat_dependency
 from app.models.schemas import (
     DocumentItem,
     DocumentChunk,
@@ -57,7 +58,8 @@ async def upload_document(
 
     # 2. Read content & validate file size limit
     try:
-        content = await file.read()
+        max_bytes = settings.MAX_FILE_SIZE_MB * 1024 * 1024
+        content = await file.read(max_bytes + 1)
     except Exception as exc:
         logger.error("Failed to read uploaded stream: %s", str(exc))
         raise InvalidFileException("Failed to read uploaded file data.")
@@ -72,10 +74,12 @@ async def upload_document(
         raise InvalidFileException("Uploaded file is empty (0 bytes).")
 
     # 3. Validate binary header magic bytes (%PDF-)
-    validate_pdf_magic_bytes(content)
+    await asyncio.to_thread(validate_pdf_magic_bytes, content)
 
     # 4. Extract text and validate pages
-    pages, meta = pdf_service.extract_text_from_bytes(content, filename=original_filename)
+    pages, meta = await asyncio.to_thread(pdf_service.extract_text_from_bytes, content, filename=original_filename)
+    if not any(page.text.strip() for page in pages):
+        raise DocumentProcessingException("Document contains no extractable text. Scanned PDFs require OCR.")
 
     # 5. Generate unique ID & persist file to disk
     doc_id = str(uuid.uuid4())
@@ -100,8 +104,19 @@ async def upload_document(
 
     # 6. Generate vector embeddings and index in ChromaDB
     chunk_texts = [c.content for c in chunks]
-    embeddings = await embedding_service.embed_texts(chunk_texts)
-    vector_store.add_chunks(chunks=chunks, embeddings=embeddings)
+    try:
+        if not chunks:
+            raise DocumentProcessingException("Document contains no searchable text chunks.")
+        embeddings = await embedding_service.embed_texts(chunk_texts)
+        await asyncio.to_thread(vector_store.add_chunks, chunks=chunks, embeddings=embeddings)
+    except Exception:
+        storage_path.unlink(missing_ok=True)
+        # Best-effort cleanup; a failed index write is never reported as success.
+        try:
+            await asyncio.to_thread(vector_store.delete_chunks_by_document, doc_id)
+        except Exception:
+            logger.error("Failed to clean up an interrupted upload.")
+        raise
 
     # 7. Build summary description
     summary = f"Indexed {len(chunks)} chunks across {meta['page_count']} pages ({meta['total_characters']} chars). Title: {meta['title']}."
@@ -116,7 +131,7 @@ async def upload_document(
         file_size_bytes=len(content),
         page_count=meta["page_count"],
         chunk_count=len(chunks),
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(timezone.utc),
         status="ready",
         summary=summary,
     )
@@ -157,6 +172,7 @@ async def get_document_chunks(doc_id: str) -> ChunkListResponse:
     "/query",
     response_model=DocumentQueryResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit_chat_dependency)],
     summary="Semantic Vector Search",
     description="Performs semantic similarity retrieval across indexed document chunks and returns formatted context.",
 )
@@ -190,19 +206,14 @@ async def delete_document(doc_id: str) -> DocumentDeleteResponse:
             detail=f"Document with ID '{doc_id}' not found.",
         )
 
-    doc_item = _DOCUMENT_STORE.pop(doc_id)
+    doc_item = _DOCUMENT_STORE[doc_id]
     file_path = Path(settings.UPLOAD_DIRECTORY) / doc_item.filename
-
-    # Delete raw file from disk
-    if file_path.exists():
-        try:
-            file_path.unlink()
-            logger.info("Deleted document file from disk: %s", file_path)
-        except Exception as exc:
-            logger.warning("Could not delete file '%s' from disk: %s", file_path, str(exc))
-
-    # Purge vectors from ChromaDB
-    vector_store.delete_chunks_by_document(doc_id)
+    await asyncio.to_thread(vector_store.delete_chunks_by_document, doc_id)
+    try:
+        file_path.unlink(missing_ok=True)
+    except OSError as exc:
+        raise DocumentProcessingException("Document vectors were removed, but file deletion failed. Retry deletion.") from exc
+    _DOCUMENT_STORE.pop(doc_id, None)
 
     return DocumentDeleteResponse(
         message="Document and associated vector embeddings purged successfully.",
@@ -214,19 +225,22 @@ async def delete_document(doc_id: str) -> DocumentDeleteResponse:
     "/sample",
     response_model=DocumentUploadResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_upload_dependency)],
     summary="Load Demo Technical Specification Document",
     description="Automatically builds and indexes a multi-page sample paper for instant semantic search and citation testing.",
 )
 async def load_sample_document() -> DocumentUploadResponse:
+    if settings.APP_MODE != "demo":
+        raise HTTPException(409, "Sample loading is available only in explicit demo mode.")
     import fitz
 
     # Build 4-page sample PDF in memory
     doc = fitz.open()
 
     p1 = doc.new_page()
-    p1.insert_text(
-        (50, 70),
-        "Attention Is All You Need: Technical Specification\n\n"
+    p1.insert_textbox(
+        fitz.Rect(50, 50, 545, 790),
+        "Demo Transformer Excerpts (Synthetic Sample)\n\n"
         "1. Abstract & Introduction\n"
         "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks "
         "that include an encoder and a decoder. The Transformer proposes a model architecture eschewing recurrence "
@@ -239,8 +253,8 @@ async def load_sample_document() -> DocumentUploadResponse:
     )
 
     p2 = doc.new_page()
-    p2.insert_text(
-        (50, 70),
+    p2.insert_textbox(
+        fitz.Rect(50, 50, 545, 790),
         "3. Multi-Head Attention Architecture\n"
         "An attention function can be described as mapping a query and a set of key-value pairs to an output.\n"
         "Scaled Dot-Product Attention is computed as: Attention(Q, K, V) = softmax(Q * K^T / sqrt(d_k)) * V.\n\n"
@@ -251,8 +265,8 @@ async def load_sample_document() -> DocumentUploadResponse:
     )
 
     p3 = doc.new_page()
-    p3.insert_text(
-        (50, 70),
+    p3.insert_textbox(
+        fitz.Rect(50, 50, 545, 790),
         "4. Position-wise Feed-Forward Networks & Positional Encoding\n"
         "In addition to attention sub-layers, each of the layers in our encoder and decoder contains a fully connected "
         "feed-forward network: FFN(x) = max(0, x * W1 + b1) * W2 + b2.\n\n"
@@ -263,8 +277,8 @@ async def load_sample_document() -> DocumentUploadResponse:
     )
 
     p4 = doc.new_page()
-    p4.insert_text(
-        (50, 70),
+    p4.insert_textbox(
+        fitz.Rect(50, 50, 545, 790),
         "5. Experimental Results & Performance Benchmarks\n"
         "On the WMT 2014 English-to-German translation task, the big transformer model establishes a new state-of-the-art BLEU score of 28.4, "
         "outperforming the best existing models by over 2.0 BLEU.\n"
@@ -278,45 +292,15 @@ async def load_sample_document() -> DocumentUploadResponse:
     pdf_bytes = doc.tobytes()
     doc.close()
 
-    original_filename = "attention_transformer_spec.pdf"
-    pages, meta = pdf_service.extract_text_from_bytes(pdf_bytes, filename=original_filename)
-
-    doc_id = str(uuid.uuid4())
-    safe_name = f"{doc_id}_{original_filename}"
-    storage_path = Path(settings.UPLOAD_DIRECTORY) / safe_name
-    storage_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(storage_path, "wb") as f:
-        f.write(pdf_bytes)
-
-    chunks = chunking_service.chunk_extracted_pages(doc_id=doc_id, doc_name=original_filename, pages=pages)
-    if chunks:
-        texts = [c.content for c in chunks]
-        embeddings = await embedding_service.embed_texts(texts)
-        vector_store.add_chunks(chunks=chunks, embeddings=embeddings)
-
-    doc_item = DocumentItem(
-        id=doc_id,
-        filename=safe_name,
-        original_filename=original_filename,
-        file_size_bytes=len(pdf_bytes),
-        page_count=len(pages),
-        chunk_count=len(chunks),
-        created_at=datetime.utcnow(),
-        status="ready",
-        summary=f"Technical specification of Transformer architecture ({len(pages)} pages, {len(chunks)} ChromaDB vectors).",
-    )
-    _DOCUMENT_STORE[doc_id] = doc_item
-
-    return DocumentUploadResponse(
-        message="Demo technical paper loaded and indexed successfully.",
-        document=doc_item,
-    )
+    from io import BytesIO
+    return await upload_document(UploadFile(filename="demo_transformer_excerpt.pdf", file=BytesIO(pdf_bytes)))
 
 
 @router.post(
     "/compare",
     response_model=DocumentCompareResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit_chat_dependency)],
     summary="Cross-Document Comparative Analysis",
     description="Compares findings, metrics, and methodology across two or more selected documents.",
 )

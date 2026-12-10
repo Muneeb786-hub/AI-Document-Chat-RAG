@@ -63,12 +63,16 @@ def validate_pdf_compression_ratio(content: bytes, max_uncompressed_bytes: int =
     for stream_data in matches:
         if len(stream_data) > 0:
             try:
-                # Attempt zlib decompression on stream
-                decompressed = zlib.decompress(stream_data)
-                total_uncompressed += len(decompressed)
-                if total_uncompressed > max_uncompressed_bytes:
-                    logger.warning("Security alert: Blocked decompression bomb with expanded size > %d bytes", total_uncompressed)
-                    raise InvalidFileException("Security validation failed: Document payload exceeds safe uncompressed memory boundaries.")
+                # Limit allocation while decompressing, not after full expansion.
+                decoder = zlib.decompressobj()
+                pending = stream_data
+                while pending:
+                    remaining = max_uncompressed_bytes - total_uncompressed
+                    expanded = decoder.decompress(pending, remaining + 1)
+                    total_uncompressed += len(expanded)
+                    if total_uncompressed > max_uncompressed_bytes:
+                        raise InvalidFileException("Security validation failed: Document payload exceeds safe uncompressed memory boundaries.")
+                    pending = decoder.unconsumed_tail
             except zlib.error:
                 # Not a standard zlib stream, continue scan
                 continue

@@ -19,10 +19,6 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [localSettings, setLocalSettings] = React.useState<RAGSettings>(settings);
 
-  React.useEffect(() => {
-    setLocalSettings(settings);
-  }, [settings]);
-
   if (!isOpen) return null;
 
   const handleReset = () => {
@@ -141,7 +137,7 @@ export function SettingsModal({
               className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
             />
             <p className="text-[10px] text-slate-500">
-              0.0 for strict deterministic grounding; higher values for creative elaboration.
+              Controls response variation. A low temperature does not guarantee factual accuracy.
             </p>
           </div>
 
@@ -164,7 +160,8 @@ export function SettingsModal({
               </button>
               <button
                 type="button"
-                onClick={() => setLocalSettings({ ...localSettings, searchMode: 'hybrid' })}
+                disabled
+                title="Hybrid search is not implemented"
                 className={`py-2 px-3 rounded-xl border text-xs font-medium transition-all ${
                   localSettings.searchMode === 'hybrid'
                     ? 'border-cyan-500 bg-cyan-500/10 text-white'

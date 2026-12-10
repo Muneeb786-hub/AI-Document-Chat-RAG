@@ -4,6 +4,7 @@ import fitz
 from httpx import AsyncClient, ASGITransport
 
 from app.main import app
+from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
 from app.models.schemas import PageExtract
 from app.services.chunking_service import chunking_service
@@ -68,7 +69,7 @@ async def test_query_documents_api_endpoint():
     pdf_bytes = create_pdf_bytes(pdf_text)
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=AUTH_HEADERS) as client:
         # 1. Upload
         files = {"file": ("vector_guide.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
         upload_res = await client.post(f"{settings.API_V1_STR}/documents/upload", files=files)

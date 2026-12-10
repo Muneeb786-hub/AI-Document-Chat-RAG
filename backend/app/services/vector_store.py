@@ -1,4 +1,5 @@
 import chromadb
+import hashlib
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
@@ -17,6 +18,9 @@ class ChromaVectorStore:
     COLLECTION_NAME = "document_chunks"
 
     def __init__(self):
+        # Quarantine legacy collections that may contain silent fallback vectors.
+        identity = "demo-lexical-v1" if settings.APP_MODE == "demo" else f"openai:{settings.EMBEDDING_MODEL}:{settings.EMBEDDING_DIMENSION}"
+        self.COLLECTION_NAME = "document_chunks_" + hashlib.sha256(identity.encode()).hexdigest()[:16]
         persist_dir = Path(settings.CHROMA_PERSIST_DIRECTORY)
         persist_dir.mkdir(parents=True, exist_ok=True)
 
@@ -35,8 +39,8 @@ class ChromaVectorStore:
                 self.collection.count(),
             )
         except Exception as exc:
-            logger.error("Failed to initialize ChromaDB client: %s", str(exc))
-            raise VectorStoreException(f"Vector store initialization failed: {str(exc)}")
+            logger.error("ChromaDB initialization failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Vector store initialization failed.") from exc
 
     def add_chunks(self, chunks: List[DocumentChunk], embeddings: List[List[float]]) -> None:
         """
@@ -72,8 +76,8 @@ class ChromaVectorStore:
             )
             logger.info("Indexed %d chunks in ChromaDB for document '%s'", len(chunks), chunks[0].doc_name)
         except Exception as exc:
-            logger.error("Failed to upsert chunks into ChromaDB: %s", str(exc))
-            raise VectorStoreException(f"Vector store indexing failed: {str(exc)}")
+            logger.error("Vector indexing failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Vector store indexing failed.") from exc
 
     def query_similar_chunks(
         self,
@@ -140,8 +144,8 @@ class ChromaVectorStore:
             return retrieved_chunks
 
         except Exception as exc:
-            logger.error("ChromaDB query failed: %s", str(exc))
-            raise VectorStoreException(f"Vector search query failed: {str(exc)}")
+            logger.error("Vector query failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Vector search failed.") from exc
 
     def get_chunks_by_document(self, doc_id: str) -> List[DocumentChunk]:
         """Fetch all chunks belonging to a specific document ID."""
@@ -170,8 +174,8 @@ class ChromaVectorStore:
             return sorted(chunks, key=lambda x: x.chunk_index)
 
         except Exception as exc:
-            logger.error("Failed to fetch chunks for doc_id '%s': %s", doc_id, str(exc))
-            return []
+            logger.error("Vector read failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Unable to read document chunks.") from exc
 
     def delete_chunks_by_document(self, doc_id: str) -> None:
         """Purge all vector entries belonging to a specific document from ChromaDB."""
@@ -179,7 +183,8 @@ class ChromaVectorStore:
             self.collection.delete(where={"doc_id": doc_id})
             logger.info("Purged vector embeddings from ChromaDB for doc_id '%s'", doc_id)
         except Exception as exc:
-            logger.warning("Could not delete vectors for doc_id '%s': %s", doc_id, str(exc))
+            logger.error("Vector deletion failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Unable to delete document vectors. Please retry.") from exc
 
 
 vector_store = ChromaVectorStore()

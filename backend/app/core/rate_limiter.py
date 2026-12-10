@@ -28,14 +28,13 @@ class InMemoryRateLimiter:
         Returns:
             Tuple of (is_allowed: bool, retry_after_seconds: int)
         """
-        # Determine client IP from headers or direct connection
-        forwarded_for = request.headers.get("X-Forwarded-For")
-        if forwarded_for:
-            client_ip = forwarded_for.split(",")[0].strip()
-        else:
-            client_ip = request.client.host if request.client else "127.0.0.1"
-
-        current_time = time.time()
+        # Only use the ASGI peer. Uvicorn proxy-header processing is disabled by default.
+        client_ip = request.client.host if request.client else "unknown"
+        current_time = time.monotonic()
+        cutoff = current_time - self.window_seconds
+        for ip in list(self._access_records):
+            if not self._access_records[ip] or self._access_records[ip][-1] <= cutoff:
+                del self._access_records[ip]
         self._cleanup_old_records(client_ip, current_time)
 
         records = self._access_records[client_ip]

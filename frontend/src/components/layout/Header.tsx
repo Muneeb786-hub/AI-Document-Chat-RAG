@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useSyncExternalStore } from 'react';
 import {
   Sparkles,
   Database,
@@ -39,6 +39,13 @@ const THEMES = [
   { id: 'violet', name: 'Deep Violet', color: 'bg-violet-400', border: 'border-violet-500/40' },
 ];
 
+function subscribeTheme(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('theme-change', callback);
+  return () => { window.removeEventListener('storage', callback); window.removeEventListener('theme-change', callback); };
+}
+function getTheme() { return localStorage.getItem('rag-palette-theme') || 'obsidian'; }
+
 export function Header({
   documentCount,
   selectedCount,
@@ -51,7 +58,7 @@ export function Header({
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isThemeOpen, setIsThemeOpen] = useState(false);
-  const [currentTheme, setCurrentTheme] = useState<string>('obsidian');
+  const currentTheme = useSyncExternalStore(subscribeTheme, getTheme, () => 'obsidian');
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
@@ -66,16 +73,13 @@ export function Header({
     return () => clearInterval(interval);
   }, []);
 
-  // Load and apply theme from localStorage
   useEffect(() => {
-    const savedTheme = localStorage.getItem('rag-palette-theme') || 'obsidian';
-    setCurrentTheme(savedTheme);
-    document.documentElement.setAttribute('data-theme', savedTheme);
-  }, []);
+    document.documentElement.setAttribute('data-theme', currentTheme);
+  }, [currentTheme]);
 
   const handleThemeChange = (themeId: string) => {
-    setCurrentTheme(themeId);
     localStorage.setItem('rag-palette-theme', themeId);
+    window.dispatchEvent(new Event('theme-change'));
     document.documentElement.setAttribute('data-theme', themeId);
     setIsThemeOpen(false);
   };
@@ -117,7 +121,7 @@ export function Header({
             <span>•</span>
             <span className="text-emerald-400 flex items-center">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 animate-pulse" />
-              Grounded & Hardened
+              Document Retrieval
             </span>
           </p>
         </div>
@@ -143,17 +147,17 @@ export function Header({
         {/* Security Guardrail Pill */}
         <div
           className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-800/50 text-xs text-emerald-400 shadow-sm"
-          title="Active Guardrails: Magic Byte Validation, Rate Limiting, Prompt Injection Defense, PII Masking"
+          title="Workspace requests require an access token"
         >
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="font-medium">OWASP Hardened</span>
+          <span className="font-medium">Token Protected</span>
         </div>
 
         {/* Model Spec */}
         <div className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-300">
           <Cpu className="w-3.5 h-3.5 text-violet-400" />
           <span className="text-slate-400">Model:</span>
-          <span className="font-medium text-slate-200">GPT-4o-mini</span>
+          <span className="font-medium text-slate-200">Server configured</span>
         </div>
 
         {/* Vector DB Spec */}

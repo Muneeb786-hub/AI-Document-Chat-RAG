@@ -38,6 +38,8 @@ async def stream_chat_response(payload: ChatQueryRequest) -> StreamingResponse:
             query=sanitized_query,
             document_ids=payload.document_ids,
             top_k=payload.top_k,
+            score_threshold=payload.score_threshold,
+            temperature=payload.temperature,
         ),
         media_type="text/event-stream",
         headers={
@@ -72,6 +74,8 @@ async def query_chat_sync(payload: ChatQueryRequest) -> ChatQueryResponse:
         query=sanitized_query,
         document_ids=payload.document_ids,
         top_k=payload.top_k,
+        score_threshold=payload.score_threshold,
+        temperature=payload.temperature,
     )
 
 

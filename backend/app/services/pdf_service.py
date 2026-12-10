@@ -4,6 +4,7 @@ from typing import List, Tuple, Dict, Any
 import fitz  # PyMuPDF
 
 from app.core.logging import logger
+from app.core.config import settings
 from app.core.exceptions import DocumentProcessingException, InvalidFileException
 from app.models.schemas import PageExtract
 
@@ -43,6 +44,8 @@ class PDFService:
 
         try:
             page_count = len(doc)
+            if page_count > settings.MAX_PDF_PAGES:
+                raise DocumentProcessingException("Document exceeds the maximum supported page count.")
             if page_count == 0:
                 raise DocumentProcessingException("The PDF document contains 0 pages.")
 
@@ -57,6 +60,8 @@ class PDFService:
                 char_count = len(cleaned)
                 word_count = len(cleaned.split()) if cleaned else 0
                 total_chars += char_count
+                if total_chars > settings.MAX_EXTRACTED_CHARACTERS:
+                    raise DocumentProcessingException("Document exceeds the maximum extracted text size.")
 
                 extracted_pages.append(
                     PageExtract(

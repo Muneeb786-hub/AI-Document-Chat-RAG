@@ -1,8 +1,7 @@
 import json
-import os
 from pathlib import Path
-from typing import List, Union
-from pydantic import Field, field_validator
+from typing import List, Literal, Union
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,7 +9,7 @@ class Settings(BaseSettings):
     """Application configuration settings validated via Pydantic v2."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(Path(__file__).resolve().parents[3] / ".env", Path(__file__).resolve().parents[2] / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -25,6 +24,27 @@ class Settings(BaseSettings):
     BACKEND_HOST: str = "0.0.0.0"
     BACKEND_PORT: int = 8000
 
+    APP_MODE: Literal["live", "demo"] = "live"
+    WORKSPACE_ACCESS_TOKEN: SecretStr = SecretStr("")
+    MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
+    MAX_EXTRACTED_CHARACTERS: int = Field(default=2_000_000, ge=1000)
+
+    @model_validator(mode="after")
+    def isolate_demo_storage(self):
+        if self.APP_MODE == "demo":
+            self.CHROMA_PERSIST_DIRECTORY = str(Path(self.CHROMA_PERSIST_DIRECTORY) / "demo")
+            self.UPLOAD_DIRECTORY = str(Path(self.UPLOAD_DIRECTORY) / "demo")
+        return self
+
+    def validate_runtime(self) -> None:
+        token = self.WORKSPACE_ACCESS_TOKEN.get_secret_value()
+        if len(token) < 32 or token == "replace_with_a_random_token_of_at_least_32_characters":
+            raise RuntimeError("Set WORKSPACE_ACCESS_TOKEN to a random token of at least 32 characters.")
+        if self.APP_MODE == "live" and (not self.OPENAI_API_KEY.strip() or self.OPENAI_API_KEY == "your_openai_api_key_here"):
+            raise RuntimeError("Live mode requires OPENAI_API_KEY. Set APP_MODE=demo explicitly for offline excerpt retrieval.")
+        if self.APP_MODE == "live" and self.EMBEDDING_PROVIDER != "openai":
+            raise RuntimeError("Live mode currently supports EMBEDDING_PROVIDER=openai only.")
+
     # AI Provider Settings
     OPENAI_API_KEY: str = Field(default="", description="OpenAI API Key")
     OPENAI_MODEL: str = Field(default="gpt-4o-mini", description="LLM model identifier")
@@ -33,7 +53,7 @@ class Settings(BaseSettings):
     # Embedding Settings
     EMBEDDING_PROVIDER: str = Field(default="openai", description="'openai' or 'local'")
     EMBEDDING_MODEL: str = Field(default="text-embedding-3-small", description="Embedding model")
-    EMBEDDING_DIMENSION: int = 1536
+    EMBEDDING_DIMENSION: int = Field(default=1536, ge=1, le=3072)
 
     # RAG & Chunking Parameters
     CHUNK_SIZE: int = Field(default=1000, description="Target character size per chunk")
@@ -44,7 +64,7 @@ class Settings(BaseSettings):
     # Storage & Persistence Paths
     CHROMA_PERSIST_DIRECTORY: str = Field(default="./data/chroma_db", description="ChromaDB path")
     UPLOAD_DIRECTORY: str = Field(default="./data/uploads", description="Uploaded PDFs path")
-    MAX_FILE_SIZE_MB: int = Field(default=25, description="Maximum allowed PDF size in MB")
+    MAX_FILE_SIZE_MB: int = Field(default=25, ge=1, le=100, description="Maximum allowed PDF size in MB")
 
     # CORS Settings
     BACKEND_CORS_ORIGINS: Union[List[str], str] = [

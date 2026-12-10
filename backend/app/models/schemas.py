@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import List, Optional, Dict, Any
+from datetime import datetime, timezone
+from typing import List, Optional, Dict, Any, Literal
 from pydantic import BaseModel, Field
 
 
@@ -19,7 +19,7 @@ class DocumentItem(BaseModel):
     file_size_bytes: int = Field(..., description="File size in bytes")
     page_count: int = Field(..., description="Total number of pages extracted")
     chunk_count: int = Field(default=0, description="Total vector chunks generated")
-    created_at: datetime = Field(default_factory=datetime.utcnow, description="Ingestion timestamp")
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="Ingestion timestamp")
     status: str = Field(default="ready", description="Processing status: 'processing', 'ready', or 'error'")
     error_message: Optional[str] = Field(default=None, description="Error details if processing failed")
     summary: Optional[str] = Field(default=None, description="Brief summary or metadata preview")
@@ -47,8 +47,8 @@ class ChunkListResponse(BaseModel):
 
 class DocumentQueryRequest(BaseModel):
     """Request payload for semantic vector search across document corpus."""
-    query: str = Field(..., min_length=1, description="Natural language search query")
-    document_ids: Optional[List[str]] = Field(default=None, description="Optional list of document UUIDs to filter")
+    query: str = Field(..., min_length=1, max_length=1500, description="Natural language search query")
+    document_ids: Optional[List[str]] = Field(default=None, max_length=20, description="Optional list of document UUIDs to filter")
     top_k: int = Field(default=4, ge=1, le=20, description="Maximum number of relevant chunks to retrieve")
     score_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Minimum similarity score")
 
@@ -73,9 +73,11 @@ class ChatCitation(BaseModel):
 
 class ChatQueryRequest(BaseModel):
     """Request payload for initiating a RAG conversation stream or query."""
-    query: str = Field(..., min_length=1, description="Natural language question")
-    document_ids: Optional[List[str]] = Field(default=None, description="Active document UUIDs to scope retrieval")
+    query: str = Field(..., min_length=1, max_length=1500, description="Natural language question")
+    document_ids: Optional[List[str]] = Field(default=None, max_length=20, description="Active document UUIDs to scope retrieval")
     top_k: int = Field(default=4, ge=1, le=15, description="Number of context chunks to retrieve")
+    score_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    temperature: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
 
 class ChatQueryResponse(BaseModel):
@@ -106,10 +108,10 @@ class DocumentDeleteResponse(BaseModel):
 
 class StructuredExtractionRequest(BaseModel):
     """Request payload for extracting structured JSON records from document context."""
-    query: str = Field(..., min_length=1, description="Extraction objective or query")
-    document_ids: Optional[List[str]] = Field(default=None, description="Active document UUIDs to scope retrieval")
+    query: str = Field(..., min_length=1, max_length=1500, description="Extraction objective or query")
+    document_ids: Optional[List[str]] = Field(default=None, max_length=20, description="Active document UUIDs to scope retrieval")
     top_k: int = Field(default=4, ge=1, le=15, description="Number of context chunks to retrieve")
-    schema_type: str = Field(default="general_metrics", description="Target JSON schema structure: 'general_metrics', 'entities', or 'executive_summary'")
+    schema_type: Literal["general_metrics", "entities", "executive_summary"] = Field(default="general_metrics", description="Target JSON schema structure: 'general_metrics', 'entities', or 'executive_summary'")
 
 
 class StructuredExtractionResponse(BaseModel):
@@ -123,8 +125,8 @@ class StructuredExtractionResponse(BaseModel):
 
 class DocumentCompareRequest(BaseModel):
     """Request payload for comparing findings and metrics across multiple documents."""
-    document_ids: List[str] = Field(..., min_length=2, description="List of at least two document UUIDs to compare")
-    comparison_topic: Optional[str] = Field(default="Key findings, methodology, and quantitative performance metrics", description="Focus topic for comparative breakdown")
+    document_ids: List[str] = Field(..., min_length=2, max_length=10, description="List of at least two document UUIDs to compare")
+    comparison_topic: Optional[str] = Field(max_length=1500, default="Key findings, methodology, and quantitative performance metrics", description="Focus topic for comparative breakdown")
     top_k_per_doc: int = Field(default=3, ge=1, le=10, description="Number of context chunks to retrieve per document")
 
 

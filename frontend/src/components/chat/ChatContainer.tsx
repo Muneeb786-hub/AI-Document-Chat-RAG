@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect } from 'react';
-import { Sparkles, MessageSquare, Zap, BookOpen, Layers, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Sparkles, Zap, BookOpen, ShieldCheck, ArrowRight } from 'lucide-react';
 import { ChatMessage as ChatMessageType, Citation } from '@/types/chat';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
@@ -85,13 +85,13 @@ export function ChatContainer({
             <div className="text-center space-y-2">
               <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Grounded Knowledge Base Ready</span>
+                <span>Document Workspace Ready</span>
               </div>
               <h3 className="text-base font-bold text-white tracking-tight">
                 Query Document Context
               </h3>
               <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                Synthesized answers adhere strictly to retrieved passages with verifiable page citations.
+                Search your selected documents and inspect the source passages used for answers.
               </p>
             </div>
 

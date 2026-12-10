@@ -1,15 +1,28 @@
-# DevOps, Containerization & Deployment Runbook
+# Deployment runbook
 
-## Mission
-Deliver reproducible, lightweight, secure containerized environments for local development and cloud production deployment.
+1. Copy `.env.example` to `.env` at the repository root. Generate and set `WORKSPACE_ACCESS_TOKEN`
+   (32+ random characters). Select `APP_MODE=live` with a real OpenAI key or explicitly select demo.
+2. Configure `NEXT_PUBLIC_API_URL` to the API origin reachable from the visitor's browser before the
+   frontend build. Docker defaults to `http://localhost:8008`; local frontend development defaults to
+   `http://localhost:8000`. Set allowed browser origins in `BACKEND_CORS_ORIGINS`.
+3. Run `docker compose up --build`. Backend port 8008 is loopback-only; frontend uses port 3002.
+   For remote deployment put the services behind an HTTPS reverse proxy and keep the origin private.
+4. Enter the workspace access token in the UI. It is not saved across reloads.
+5. Verify upload -> search -> inspect real source chunks -> delete. Check unauthenticated API requests
+   return 401 and provider failures are visible. Confirm the displayed live/demo label.
 
-## Containerization Guidelines
-1. **Multi-Stage Builds**:
-   - Backend: Use `python:3.11-slim-bookworm` with native Python healthcheck probe.
-   - Frontend: Use `node:20-bookworm-slim`, build Next.js with `output: "standalone"`, copy static assets and server chunk to runtime stage.
-2. **Volume Persistence**:
-   - Persist ChromaDB vector store directory and raw PDF uploads using named Docker volumes (`chroma_data`, `uploads_data`).
-3. **Healthchecks**:
-   - Include Docker `HEALTHCHECK` instructions querying `/api/v1/health`.
-4. **Environment Injection**:
-   - Pass configuration via standard environment variables or docker-compose environment blocks.
+The backend and frontend containers run as non-root users. Existing root-owned volumes may require
+an operator-managed ownership adjustment before upgrading. Back up volumes before changing ownership.
+No automatic data deletion or ownership migration is performed by this patch.
+
+Persistent named volumes store source PDFs and Chroma data. Demo mode appends `demo/` to each storage
+path. Legacy vector collections are retained but quarantined because they may contain incompatible
+fallback vectors; re-upload source PDFs into the versioned index.
+
+Document metadata and rate-limit state are currently process-local: use a single backend process.
+Metadata recovery, shared limiter state, backup/restore automation and a deployment pipeline are P1/P2.
+Healthchecks establish liveness, not retrieval accuracy or provider availability. No production
+rollout is authorized by local code changes alone.
+
+When running Uvicorn directly, use `--no-proxy-headers`; only enable proxy header processing with an
+explicit trusted proxy allowlist. Do not publish the workspace token through `NEXT_PUBLIC_` settings.
