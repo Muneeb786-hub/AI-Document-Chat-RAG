@@ -40,3 +40,21 @@ across third-party logs. Logs stay on the operator's machine unless they configu
 Regression tests cover authorization denials, success, generic failures, concurrent requests, CORS
 header visibility and partial-stream failures. No metrics endpoint is publicly exposed. P3 remains
 in progress; later priorities above are not marked implemented by this first increment.
+
+## Remaining-scope completion
+
+Local service diagnostics now cover ingestion, retry, deletion, startup recovery, retrieval,
+query embeddings and vector search. Events carry bounded labels, duration, outcome and process-local
+cumulative counters; no public metrics endpoint or external sink was added. Empty retrieval is a
+completed operation, while exceptions and cancellations retain their original behavior.
+
+Dataset version 1.1 adds a separate acceptance split with four synthetic questions, including missing
+facts and excluded scope. Reports expose each split separately. These questions are authored fixtures,
+not independently human-reviewed or a statistically independent hidden benchmark; external human
+review and live-model evaluation remain unverified. No ranking parameters were changed for this set.
+
+The access-model decision and migration test requirements are in `access-model.md`. The supported
+runtime remains shared-workspace; no tenant-isolation implementation is claimed. Portfolio and
+operator acceptance checks are in `portfolio-acceptance.md`, including keyboard review and backup drills.
+This closes the repository's defined no-cost P3 baseline. Independent review, full accessibility
+certification, multi-user isolation and public deployment are separate work, not silently completed.

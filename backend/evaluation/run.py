@@ -26,7 +26,7 @@ async def evaluate(mode, top_k, threshold):
     for case in cases:
         chunks, _ = await retrieval_service.retrieve_relevant_chunks(
             case['question'], case['document_ids'], top_k, threshold)
-        result = {'id': case['id'], 'evidence_recall': evidence_recall(case, chunks),
+        result = {'id': case['id'], 'split':case['split'], 'evidence_recall': evidence_recall(case, chunks),
                   'evidence_recall_at_1': evidence_recall(case, chunks[:1])}
         if mode == 'live':
             try:
@@ -49,6 +49,11 @@ async def evaluate(mode, top_k, threshold):
               'cases': results, 'mean_evidence_recall': sum(recalls) / len(recalls),
               'mean_evidence_recall_at_1': sum(r['evidence_recall_at_1'] for r in results
                                              if r['evidence_recall_at_1'] is not None) / len(recalls)}
+    report['splits'] = {}
+    for split in sorted({r['split'] for r in results}):
+        subset = [r for r in results if r['split'] == split]
+        evidence = [r['evidence_recall'] for r in subset if r['evidence_recall'] is not None]
+        report['splits'][split] = {'cases':len(subset), 'mean_evidence_recall':sum(evidence)/len(evidence) if evidence else None}
     if mode == 'live':
         report['quality'] = aggregate(results)
     return report

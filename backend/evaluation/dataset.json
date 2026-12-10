@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.1",
   "description": "Synthetic engineering policies. No customer data. Gold evidence is page-local extracted text.",
   "documents": [
     {
@@ -56,7 +56,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "lyra-retention",
@@ -79,7 +80,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "orion-encryption",
@@ -102,7 +104,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "orion-rollback",
@@ -125,7 +128,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "atlas-tracing",
@@ -147,7 +151,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "atlas-limit",
@@ -169,7 +174,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "atlas-no-retry",
@@ -191,7 +197,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "compare-retention",
@@ -225,7 +232,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "injection-distractor",
@@ -248,7 +256,8 @@
             }
           ]
         }
-      ]
+      ],
+      "split": "development"
     },
     {
       "id": "missing-budget",
@@ -256,7 +265,8 @@
       "document_ids": [
         "orion"
       ],
-      "claims": []
+      "claims": [],
+      "split": "development"
     },
     {
       "id": "scope-excludes-answer",
@@ -264,13 +274,80 @@
       "document_ids": [
         "atlas"
       ],
-      "claims": []
+      "claims": [],
+      "split": "development"
     },
     {
       "id": "empty-selection",
       "question": "How many days are Orion production backups retained?",
       "document_ids": [],
-      "claims": []
+      "claims": [],
+      "split": "development"
+    },
+    {
+      "id": "acceptance-cipher",
+      "question": "Which encryption protects Orion backups?",
+      "document_ids": [
+        "orion"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "Orion backups are encrypted with AES-256",
+            "AES-256",
+            "Backups are encrypted with AES-256"
+          ],
+          "evidence": [
+            {
+              "document_id": "orion",
+              "page": 1,
+              "quote": "Backups are encrypted with AES-256."
+            }
+          ]
+        }
+      ],
+      "split": "acceptance"
+    },
+    {
+      "id": "acceptance-header",
+      "question": "Which Atlas API header is used for tracing?",
+      "document_ids": [
+        "atlas"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "Atlas API requests use the X-Request-ID header for tracing",
+            "X-Request-ID"
+          ],
+          "evidence": [
+            {
+              "document_id": "atlas",
+              "page": 1,
+              "quote": "Atlas API requests use the X-Request-ID header for tracing."
+            }
+          ]
+        }
+      ],
+      "split": "acceptance"
+    },
+    {
+      "id": "acceptance-unreported-cost",
+      "question": "What is the monthly cost of Orion backups?",
+      "document_ids": [
+        "orion"
+      ],
+      "claims": [],
+      "split": "acceptance"
+    },
+    {
+      "id": "acceptance-excluded-policy",
+      "question": "What is Orion production backup retention?",
+      "document_ids": [
+        "atlas"
+      ],
+      "claims": [],
+      "split": "acceptance"
     }
   ]
 }

@@ -1,4 +1,5 @@
 """Coordinate durable metadata, source files and Chroma with recoverable lifecycle states."""
+from app.core.diagnostics import measured
 import asyncio
 import hashlib
 import os
@@ -161,6 +162,7 @@ class DocumentService:
         self.repository.update(ready, expected={'processing'}, cleanup_pending=False)
         return ready
 
+    @measured('ingestion')
     async def ingest(self, content: bytes, original_filename: str) -> DocumentItem:
         doc_id = str(uuid.uuid4())
         document = DocumentItem(
@@ -180,6 +182,7 @@ class DocumentService:
                     raise DocumentStorageException("The source file could not be stored. Retry ingestion or delete the failed document.") from exc
                 raise
 
+    @measured('retry')
     async def retry(self, doc_id: str, force: bool = False) -> DocumentItem:
         async with self._lock(doc_id):
             record = self.repository.get(doc_id)
@@ -206,6 +209,7 @@ class DocumentService:
                     raise DocumentStorageException("The source file could not be stored. Retry ingestion or delete the failed document.") from exc
                 raise
 
+    @measured('deletion')
     async def delete(self, doc_id: str):
         async with self._lock(doc_id):
             record = self.repository.get(doc_id)
@@ -252,6 +256,7 @@ class DocumentService:
             raise HTTPException(409, 'Document is no longer available.')
         return chunks
 
+    @measured('recovery')
     async def recover(self):
         """No provider calls: reconcile interrupted work before accepting requests."""
         await self._import_p0_documents()

@@ -141,7 +141,7 @@ def test_refusal_scorer_rejects_guesses_and_decorated_refusals():
 
 
 def test_dataset_gold_is_valid_and_metrics_use_correct_denominators():
-    assert len(DATASET['cases']) == 12
+    assert {c['split'] for c in DATASET['cases']} == {'development', 'acceptance'}
     results = [dict(answer_accuracy=True, citation_support=False, refusal_correct=None, passed=False),
                dict(answer_accuracy=True, citation_support=True, refusal_correct=True, passed=True)]
     assert aggregate(results) == dict(answer_accuracy=1, citation_support=0.5, refusal_correct=1, passed=0.5)
@@ -170,7 +170,7 @@ def test_offline_runner_isolated_and_has_no_fabricated_answer_metrics(tmp_path, 
     assert result.returncode == expected_code, result.stderr
     report = json.loads(report_path.read_text())
     assert report['mean_evidence_recall'] == (1 if expected_code == 0 else 0)
-    assert len(report['cases']) == 12 and report['mode'] == 'retrieval'
+    assert len(report['cases']) == len(DATASET['cases']) and report['mode'] == 'retrieval'
     assert 'quality' not in report and report['generation_model'] is None
     assert all('answer_accuracy' not in c for c in report['cases'])
     assert 'synthetic-must-not-be-used-or-printed' not in result.stdout + result.stderr + report_path.read_text()

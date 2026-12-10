@@ -1,4 +1,5 @@
 import asyncio
+from app.core.diagnostics import measured, stage_timer
 from typing import List, Optional, Tuple
 from app.core.config import settings
 from app.core.logging import logger
@@ -24,6 +25,7 @@ class RetrievalService:
         sources = citation_service.generate_grounded_citations(chunks, query=query)
         return citation_service.format_sources(sources)
 
+    @measured('retrieval')
     async def retrieve_relevant_chunks(
         self,
         query: str,
@@ -61,16 +63,18 @@ class RetrievalService:
             return [], ""
 
         # 1. Generate query embedding
-        query_embedding = await embedding_service.embed_query(query_str)
+        with stage_timer('query_embedding'):
+            query_embedding = await embedding_service.embed_query(query_str)
 
         # 2. Retrieve a bounded candidate pool before applying the requested result limit.
         candidate_k = max(k, min(80, k * 4))
         # All candidates remain scoped to durable, ready documents in this index.
-        raw_chunks = await asyncio.to_thread(vector_store.query_similar_chunks,
-            query_embedding=query_embedding,
-            doc_ids=eligible_ids,
-            top_k=candidate_k,
-        )
+        with stage_timer('vector_search'):
+            raw_chunks = await asyncio.to_thread(vector_store.query_similar_chunks,
+                query_embedding=query_embedding,
+                doc_ids=eligible_ids,
+                top_k=candidate_k,
+            )
 
         # 3. Apply score thresholding (if specified > 0.0)
         still_ready = set(document_repository.ready_ids(vector_store.COLLECTION_NAME, [chunk.doc_id for chunk in raw_chunks]))

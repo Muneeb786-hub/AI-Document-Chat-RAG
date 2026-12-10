@@ -1,8 +1,8 @@
 # Retrieval and answer evaluation
 
 The versioned synthetic corpus in `backend/evaluation/dataset.json` contains four documents,
-seven pages and twelve questions. Every answerable question has approved answer aliases and
-supporting document/page/quote annotations. Three questions require refusal: an absent fact,
+seven pages and sixteen questions (twelve development and four acceptance fixtures). Every answerable question has approved answer aliases and
+supporting document/page/quote annotations. Five questions require refusal, covering: an absent fact,
 a document scope excluding the answer, and an empty selection. Other cases cover numerical facts,
 negation, same-named files, multiple documents and an instruction embedded in an untrusted source.
 No customer documents or provider credentials are part of the dataset.
@@ -82,3 +82,7 @@ cannot make a wrong answer pass. Production reference validation remains syntact
 not silently add a semantic guard to runtime answers. Extend this corpus with independently reviewed
 questions and a held-out set before claiming broad model quality, multilingual coverage or calibrated
 confidence. Increment the dataset version when changing gold facts, aliases or cases.
+
+Version 1.1 reports development and acceptance results separately. The acceptance fixtures are
+synthetic authored variations, not independently reviewed or a hidden statistical holdout. Do not
+claim independent generalization from this split. Ranking parameters remain unchanged.
