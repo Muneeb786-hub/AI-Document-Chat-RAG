@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as jsxRuntime from 'react/jsx-runtime';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 function load(source, globals = {}) {
   const code = ts.transpileModule(readFileSync(new URL(source, import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const sandbox = { exports: {}, process: { env: {} }, console, TextDecoder, Headers, Response, FormData, Blob, URL, ...globals };
   vm.runInNewContext(code, sandbox);
@@ -120,4 +122,64 @@ test('explicit rebuild opts into force without putting credentials in the URL', 
   assert(request.url.endsWith('/doc-id/retry?force=true'));
   assert(!request.url.includes('memory-token'));
   assert.equal(request.init.headers.get('Authorization'), 'Bearer memory-token');
+});
+
+test('errors include only validated request references and tolerate malformed bodies', async () => {
+  const { responseError } = load('../src/lib/api.ts');
+  const id = 'a'.repeat(32);
+  const error = await responseError(new Response(JSON.stringify({error:{message:'Upload failed.'}}), {status:500, headers:{'X-Request-ID':id}}));
+  assert.equal(error.message, `Upload failed. Reference: ${id}.`);
+  for (const value of ['private-token', '<script>attack</script>', 'x'.repeat(1000)]) {
+    const result = await responseError(new Response('not json', {status:502, headers:{'X-Request-ID':value}}));
+    assert.equal(result.message, 'Request failed (502).');
+  }
+  const malformed = await responseError(new Response(JSON.stringify({error:{message:{unexpected:true}}}), {status:500}));
+  assert.equal(malformed.message, 'Request failed (500).');
+});
+
+test('source tabs wrap and support Home and End without trapping unrelated keys', () => {
+  const { tabIndexForKey } = load('../src/lib/tabs.ts');
+  assert.equal(tabIndexForKey('ArrowRight',3,4),0);
+  assert.equal(tabIndexForKey('ArrowLeft',0,4),3);
+  assert.equal(tabIndexForKey('Home',2,4),0);
+  assert.equal(tabIndexForKey('End',1,4),3);
+  assert.equal(tabIndexForKey('Tab',1,4),null);
+  assert.equal(tabIndexForKey('Escape',1,4),null);
+  assert.equal(tabIndexForKey('ArrowRight',0,0),null);
+});
+
+
+test('source inspector connects tabs to its panel and keyboard activation moves focus', () => {
+  const changes = [];
+  const focus = [false,false,false,false];
+  const dependencies = {
+    'react': { useEffect() {}, useState: initial => [initial, value => changes.push(value)] },
+    'react/jsx-runtime': jsxRuntime,
+    '@/lib/tabs': load('../src/lib/tabs.ts'),
+    '@/lib/api': {}, '@/lib/citations': {}, '@/lib/utils': {},
+  };
+  const { DocumentViewer } = load('../src/components/documents/DocumentViewer.tsx', {
+    require: name => { assert(name in dependencies, name); return dependencies[name]; },
+  });
+  const tree = DocumentViewer({ document:{id:'doc',status:'ready',original_filename:'report.pdf',page_count:1,chunk_count:1}, activeCitation:null });
+  const nodes = [];
+  function visit(node) {
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    if (!node || typeof node !== 'object' || !node.props) return;
+    nodes.push(node); visit(node.props.children);
+  }
+  visit(tree);
+  const tabs = nodes.filter(n => n.props.role === 'tab');
+  const panel = nodes.find(n => n.props.role === 'tabpanel');
+  assert.equal(tabs.length,4);
+  for (const tab of tabs) assert(nodes.some(n => n.props.id === tab.props['aria-controls']));
+  assert.equal(nodes.filter(n => n.props.role === 'tabpanel' && !n.props.hidden).length,1);
+  assert.equal(tabs.filter(n => n.props.tabIndex === 0).length,1);
+  assert.equal(tabs[0].props['aria-controls'],panel.props.id);
+  assert.equal(panel.props['aria-labelledby'],tabs[0].props.id);
+  let prevented = false;
+  tabs[0].props.onKeyDown({key:'ArrowRight',preventDefault(){prevented=true;},currentTarget:{parentElement:{querySelectorAll(){return focus.map((_,index)=>({focus(){focus[index]=true;}}));}}}});
+  assert(prevented); assert.equal(changes[0],'chunks'); assert.equal(focus[1],true);
+  const html = renderToStaticMarkup(tree);
+  assert(html.includes('role="tabpanel"')); assert(html.includes('aria-busy="true"'));
 });

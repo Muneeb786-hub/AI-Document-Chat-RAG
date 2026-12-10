@@ -4,6 +4,7 @@ import { DocumentItem, DocumentChunk } from '@/types/document';
 import { Citation } from '@/types/chat';
 import { extractStructuredData, fetchDocumentChunks } from '@/lib/api';
 import { citationHighlight } from '@/lib/citations';
+import { tabIndexForKey } from '@/lib/tabs';
 import { formatBytes } from '@/lib/utils';
 
 interface Props { document: DocumentItem | null; activeCitation: Citation | null; onClose?: () => void; demoMode?: boolean }
@@ -54,9 +55,16 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
       </div>
       {activeCitation?.doc_id === document.id && <blockquote className="p-4 text-xs text-cyan-200 border-b border-slate-800">Source {activeCitation.label || "reference"}, page {activeCitation.page_number}: “{activeCitation.truncated_before ? "…" : ""}{activeCitation.snippet}{activeCitation.truncated_after ? "…" : ""}”</blockquote>}
       <div className="flex border-b border-slate-800 text-xs" role="tablist" aria-label="Source inspector">
-        {(['pages', 'chunks', 'info', 'json'] as const).map(value => <button key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={`p-3 ${tab === value ? 'text-cyan-300' : 'text-slate-400'}`}>{({ pages: 'Source text', chunks: 'Chunks', info: 'Info', json: 'JSON' })[value]}</button>)}
+        {(['pages', 'chunks', 'info', 'json'] as const).map(value => <button key={value} role="tab" id={`source-tab-${value}`} aria-controls={`source-panel-${value}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} onKeyDown={event => {
+          const tabs = ['pages', 'chunks', 'info', 'json'] as const;
+          const index = tabIndexForKey(event.key, tabs.indexOf(value), tabs.length);
+          if (index === null) return;
+          event.preventDefault();
+          setTab(tabs[index]);
+          event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]?.focus();
+        }} onClick={() => setTab(value)} className={`p-3 ${tab === value ? 'text-cyan-300' : 'text-slate-400'}`}>{({ pages: 'Source text', chunks: 'Chunks', info: 'Info', json: 'JSON' })[value]}</button>)}
       </div>
-      <div className="p-4 overflow-y-auto space-y-4 text-xs">
+      <div role="tabpanel" id={`source-panel-${tab}`} aria-labelledby={`source-tab-${tab}`} tabIndex={0} aria-busy={loading || extracting} className="p-4 overflow-y-auto space-y-4 text-xs">
         {error && <p role="alert" className="text-red-300">{error}</p>}
         {(tab === 'pages' || tab === 'chunks') && <>
           {!loading && activeCitation?.doc_id === document.id && !chunks.some(chunk => citationHighlight(chunk, activeCitation)) && <p role="alert" className="text-amber-200">This reference does not match the current source index. Ask the question again to refresh its references.</p>}
@@ -77,6 +85,9 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
           <pre className="whitespace-pre-wrap break-words">{JSON.stringify(json, null, 2)}</pre>
         </>}
       </div>
+      {(['pages', 'chunks', 'info', 'json'] as const).filter(value => value !== tab).map(value => (
+        <div key={value} role="tabpanel" id={`source-panel-${value}`} aria-labelledby={`source-tab-${value}`} hidden />
+      ))}
     </div>
   );
 }

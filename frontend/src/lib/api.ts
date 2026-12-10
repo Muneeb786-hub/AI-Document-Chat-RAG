@@ -9,7 +9,12 @@ export function setWorkspaceToken(token: string): void { workspaceToken = token;
 
 export async function responseError(response: Response): Promise<Error> {
   const data = await response.json().catch(() => null);
-  return new Error(data?.error?.message || (typeof data?.detail === 'string' ? data.detail : null) || `Request failed (${response.status}).`);
+  const candidate = data?.error?.message ?? data?.detail;
+  const message = typeof candidate === 'string' && candidate.trim() ? candidate : `Request failed (${response.status}).`;
+  // Only display the server's bounded correlation format, never arbitrary header contents.
+  const requestId = response.headers.get('X-Request-ID');
+  const reference = requestId && /^[a-f0-9]{32}$/.test(requestId) ? ` Reference: ${requestId}.` : '';
+  return new Error(message + reference);
 }
 
 export async function workspaceFetch(path: string, init: RequestInit = {}): Promise<Response> {
