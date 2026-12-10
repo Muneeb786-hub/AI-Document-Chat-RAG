@@ -9,6 +9,7 @@ from app.core.logging import logger
 from app.core.exceptions import AppException
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.request_guard import RequestGuardMiddleware
+from app.core.telemetry import RequestTelemetryMiddleware
 from app.api.v1.api import api_router
 from app.core.workspace_lock import WorkspaceLock
 from app.services.document_service import document_service
@@ -43,6 +44,8 @@ def create_application() -> FastAPI:
     application.add_middleware(RequestGuardMiddleware)
     application.add_middleware(SecurityHeadersMiddleware)
 
+    application.add_middleware(RequestTelemetryMiddleware)
+
     # Configure CORS Middleware
     application.add_middleware(
         CORSMiddleware,
@@ -50,12 +53,13 @@ def create_application() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
 
     # Custom Exception Handlers
     @application.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
-        logger.error("AppException: %s | Code: %s | Path: %s", exc.detail, exc.error_code, request.url.path)
+        logger.error("AppException: %s | Code: %s | Path: %s", exc.detail, exc.error_code, getattr(request.scope.get("route"), "path", "unmatched"))
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -69,7 +73,7 @@ def create_application() -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError):
-        logger.warning("Request validation failed on %s", request.url.path)
+        logger.warning("Request validation failed on %s", getattr(request.scope.get("route"), "path", "unmatched"))
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={
@@ -99,4 +103,5 @@ if __name__ == "__main__":
         port=settings.BACKEND_PORT,
         reload=settings.DEBUG,
         proxy_headers=False,
+        access_log=False,
     )
