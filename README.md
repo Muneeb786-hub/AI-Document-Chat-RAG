@@ -143,3 +143,7 @@ is not a general semantic-entailment judge. See [evaluation definitions and limi
 
 No paid hosting, model calls or monitoring services were introduced for the demo, screenshots or audit.
 The [final audit](docs/final-technical-audit.md) classifies these gaps and cites the actual code.
+
+## License
+
+[MIT](LICENSE) · Copyright © 2026 Muneeb Riaz.
