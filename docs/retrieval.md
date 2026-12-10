@@ -73,7 +73,8 @@ extraction returns `retrieved_context` references; these are context provenance,
 
 Reference validation establishes which supplied excerpt a label identifies. It does **not** establish
 semantic entailment, guarantee that every factual claim is cited, or provide a calibrated confidence
-score. Human source inspection and a labeled answer-quality evaluation set are still needed.
+score. Human source inspection remains necessary. The [labeled evaluation benchmark](evaluation.md) adds
+conservative gold-answer and citation-support checks; it does not replace runtime semantic validation.
 
 ## Regression checks
 

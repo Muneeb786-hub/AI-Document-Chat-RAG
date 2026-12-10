@@ -354,3 +354,10 @@ provenance, not semantic proof of every claim. See [Retrieval and citation contr
 
 Existing documents remain persisted. Use **Retry / Rebuild index** to move them to the corrected
 chunking index; this can call the live embedding provider. Startup never rebuilds them automatically.
+
+### Retrieval quality benchmark
+
+A versioned synthetic dataset and automated evaluation cover expected facts, supporting citations,
+missing-evidence refusals, document scoping and distractors. See [evaluation commands and metric
+limits](docs/evaluation.md). Offline tests use real ingestion/retrieval and scripted generation;
+measuring provider answer quality requires the explicitly selected live benchmark.
