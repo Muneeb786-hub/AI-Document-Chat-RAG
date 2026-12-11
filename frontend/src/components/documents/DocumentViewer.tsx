@@ -53,7 +53,7 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
         <div className="min-w-0"><h2 className="text-sm font-semibold truncate">{document.original_filename}</h2><p className="text-xs text-slate-400">{document.page_count} pages · {document.chunk_count} indexed chunks</p></div>
         <button onClick={onClose} aria-label="Close source inspector">✕</button>
       </div>
-      {activeCitation?.doc_id === document.id && <blockquote className="p-4 text-xs text-cyan-200 border-b border-slate-800">Source {activeCitation.label || "reference"}, page {activeCitation.page_number}: “{activeCitation.truncated_before ? "…" : ""}{activeCitation.snippet}{activeCitation.truncated_after ? "…" : ""}”</blockquote>}
+      {activeCitation?.doc_id === document.id && <blockquote className="p-4 text-xs text-cyan-200 border-b border-slate-800 max-h-40 overflow-auto shrink-0 break-words">Source {activeCitation.label || "reference"}, page {activeCitation.page_number}: “{activeCitation.truncated_before ? "…" : ""}{activeCitation.snippet}{activeCitation.truncated_after ? "…" : ""}”</blockquote>}
       <div className="flex border-b border-slate-800 text-xs" role="tablist" aria-label="Source inspector">
         {(['pages', 'chunks', 'info', 'json'] as const).map(value => <button key={value} autoFocus={value === 'pages'} role="tab" id={`source-tab-${value}`} aria-controls={`source-panel-${value}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} onKeyDown={event => {
           const tabs = ['pages', 'chunks', 'info', 'json'] as const;
@@ -64,7 +64,7 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
           event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]?.focus();
         }} onClick={() => setTab(value)} className={`p-3 ${tab === value ? 'text-cyan-300' : 'text-slate-400'}`}>{({ pages: 'Source text', chunks: 'Chunks', info: 'Info', json: 'JSON' })[value]}</button>)}
       </div>
-      <div role="tabpanel" id={`source-panel-${tab}`} aria-labelledby={`source-tab-${tab}`} tabIndex={0} aria-busy={loading || extracting} className="p-4 overflow-y-auto space-y-4 text-xs">
+      <div role="tabpanel" id={`source-panel-${tab}`} aria-labelledby={`source-tab-${tab}`} tabIndex={0} aria-busy={loading || extracting} className="min-h-0 flex-1 p-4 overflow-y-auto space-y-4 text-xs break-words">
         {error && <p role="alert" className="text-red-300">{error}</p>}
         {(tab === 'pages' || tab === 'chunks') && <>
           {!loading && activeCitation?.doc_id === document.id && !chunks.some(chunk => citationHighlight(chunk, activeCitation)) && <p role="alert" className="text-amber-200">This reference does not match the current source index. Ask the question again to refresh its references.</p>}

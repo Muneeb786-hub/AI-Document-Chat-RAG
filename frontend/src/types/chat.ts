@@ -37,6 +37,7 @@ export interface ChatMessage {
   isStreaming?: boolean;
   error?: boolean;
   metrics?: GenerationMetrics;
+  feedbackDocumentIds?: string[];
 }
 
 export interface RAGSettings {

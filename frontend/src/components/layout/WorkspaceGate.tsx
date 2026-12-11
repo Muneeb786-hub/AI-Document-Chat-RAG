@@ -32,7 +32,7 @@ export function WorkspaceGate({ children }: { children: (session: WorkspaceSessi
   );
   return (
     <div className="h-screen flex flex-col">
-      <div className={`shrink-0 px-4 py-2 text-xs flex items-center justify-between gap-4 ${session.mode === 'demo' ? 'bg-amber-950 text-amber-200' : 'bg-slate-900 text-slate-300'}`}>
+      <div className={`shrink-0 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${session.mode === 'demo' ? 'bg-amber-950 text-amber-200' : 'bg-slate-900 text-slate-300'}`}>
         <span>{session.mode === 'demo' ? 'DEMO MODE · Isolated demo storage · Lexical retrieval and excerpts only · No AI generation' : 'LIVE MODE · Verified source quotations · Review original context'}</span>
         <span>{session.access === 'private_corpus' ? 'Private corpus' : 'Legacy shared corpus'}</span>
         <button onClick={disconnect} className="underline shrink-0">Disconnect</button>

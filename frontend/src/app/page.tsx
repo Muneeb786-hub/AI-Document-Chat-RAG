@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ChatContainer } from '@/components/chat/ChatContainer';
@@ -12,7 +12,16 @@ import { useDocuments } from '@/hooks/useDocuments';
 import { useChatStream } from '@/hooks/useChatStream';
 import { Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
 import { exportChatAsMarkdown, exportChatAsJSON } from '@/lib/export';
+import { ComparisonPanel } from '@/components/documents/ComparisonPanel';
+import { ModalFrame } from '@/components/common/ModalFrame';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+
+function subscribeNarrow(callback:()=>void) {
+  const query=window.matchMedia('(max-width:1023px)');
+  query.addEventListener('change',callback);
+  return () => query.removeEventListener('change',callback);
+}
+function getNarrow() { return window.matchMedia('(max-width:1023px)').matches; }
 
 export default function Home() {
   return <WorkspaceGate>{session => <Workspace demoMode={session.mode === 'demo'} />}</WorkspaceGate>;
@@ -35,6 +44,8 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     handleRetry,
   } = useDocuments();
 
+  const narrow = useSyncExternalStore(subscribeNarrow,getNarrow,()=>false);
+  const [comparisonIds,setComparisonIds] = useState<string[] | null>(null);
   const [ragSettings, setRagSettings] = useState<RAGSettings>(DEFAULT_RAG_SETTINGS);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const inspectorTrigger = useRef<HTMLElement | null>(null);
@@ -92,14 +103,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
   // Cross-document comparative query trigger
   const handleCompareSelected = () => {
     if (selectedDocIds.length < 2) return;
-    const selectedNames = documents
-      .filter((d) => selectedDocIds.includes(d.id))
-      .map((d) => d.original_filename || d.filename)
-      .join(', ');
-
-    sendMessage(
-      `Perform a comprehensive comparative analysis between the selected documents (${selectedNames}). Detail key differences, architectural approaches, and quantitative metrics in a side-by-side format.`
-    );
+    setComparisonIds([...selectedDocIds]);
   };
 
   return (
@@ -170,7 +174,9 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
 
         {/* Right Drawer: Document & Grounding Inspector */}
         {isInspectorOpen && (
-          <aside className="absolute inset-y-0 right-0 z-30 w-80 max-w-[90vw] md:w-96 lg:static shrink-0 h-full transition-all duration-300">
+          narrow ? <ModalFrame label="Source inspector" onClose={closeInspector} initialFocus="[role=tab][aria-selected=true]" className="fixed inset-y-0 left-auto right-0 m-0 p-0 w-[min(100vw,24rem)] h-dvh max-h-dvh max-w-full rounded-none">
+            <DocumentViewer key={`${activePreviewDoc?.id}:${activeCitation?.id}`} demoMode={demoMode} document={activePreviewDoc} activeCitation={activeCitation} onClose={closeInspector} />
+          </ModalFrame> : <aside aria-label="Source inspector" className="w-96 shrink-0 h-full">
             <DocumentViewer
               key={`${activePreviewDoc?.id || "empty"}:${activePreviewDoc?.status || "empty"}:${activePreviewDoc?.chunk_count || 0}:${activeCitation?.id || "no-reference"}:${activePreviewDoc?.index_id || "legacy-index"}`}
               demoMode={demoMode}
@@ -181,6 +187,8 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
           </aside>
         )}
       </div>
+
+      {comparisonIds && <ComparisonPanel key={comparisonIds.join(',')} documents={comparisonIds.map(id=>documents.find(document=>document.id===id)).filter((document):document is NonNullable<typeof document>=>Boolean(document))} onClose={()=>setComparisonIds(null)} />}
 
       {/* Interactive Command Palette (Cmd+K) */}
       {isCommandPaletteOpen && <CommandPalette

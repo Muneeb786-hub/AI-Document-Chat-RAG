@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
@@ -182,4 +183,24 @@ test('source inspector connects tabs to its panel and keyboard activation moves 
   assert(prevented); assert.equal(changes[0],'chunks'); assert.equal(focus[1],true);
   const html = renderToStaticMarkup(tree);
   assert(html.includes('role="tabpanel"')); assert(html.includes('aria-busy="true"'));
+});
+
+
+test('feedback transmits only a digest and document IDs and rejects failed saves', async () => {
+  let captured;
+  const api = load('../src/lib/api.ts', { crypto:webcrypto, TextEncoder,
+    fetch:async (url, options)=>{captured={url,options};return new Response(JSON.stringify({rating:'up'}));} });
+  api.setWorkspaceToken('synthetic-private-token');
+  await api.saveFeedback('message-id','up','Synthetic answer with private content.',['document-id']);
+  const payload=JSON.parse(captured.options.body);
+  assert.equal(captured.options.method,'PUT');
+  assert.match(payload.answer_sha256,/^[a-f0-9]{64}$/);
+  assert.deepEqual(payload.document_ids,['document-id']);
+  assert.equal(Object.keys(payload).length,3);
+  assert.ok(!captured.options.body.includes('private content'));
+  assert.equal(captured.options.headers.get('Authorization'),'Bearer synthetic-private-token');
+  await api.saveFeedback('message-id',null,'unused',['document-id']);
+  assert.equal(captured.options.method,'DELETE');
+  const failed=load('../src/lib/api.ts',{crypto:webcrypto,TextEncoder,fetch:async()=>new Response('{"detail":"Unavailable"}',{status:503})});
+  await assert.rejects(failed.saveFeedback('message-id','down','answer',['document-id']),/Unavailable/);
 });

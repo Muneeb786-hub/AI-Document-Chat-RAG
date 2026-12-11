@@ -95,3 +95,9 @@ A public HTTPS deployment, hosted backups, production secrets and automated roll
 operator-selected target and are not marked complete here. Branch-protection settings also require
 repository configuration. Single-worker and shared-workspace limitations remain. This completes the
 repository-level P2 baseline, not a claim of enterprise production certification.
+
+
+Signed release verification and signed/legacy snapshot restore commands are documented in
+[Low-finding remediation](low-findings-remediation.md). The snapshot CLI now requires trusted signature
+verification by default; add `--allow-unsigned` only when deliberately accepting an old checksum-only
+snapshot. Never treat that option as authenticity verification.

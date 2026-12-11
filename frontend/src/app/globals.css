@@ -187,3 +187,9 @@ body {
   color: #e2e8f0;
   font-weight: 600;
 }
+
+/* Keep keyboard actions visible on touch layouts and against dark panels. */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 3px;
+}

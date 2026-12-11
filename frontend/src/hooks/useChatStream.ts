@@ -56,7 +56,7 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
         if (Array.isArray(event.citations)) update({ citations: event.citations });
       }
       if (!completed) throw new Error('The response was interrupted. Please retry.');
-      update({ isStreaming: false, metrics: { durationMs: Math.round(performance.now() - start), ...(firstToken === undefined ? {} : { timeToFirstTokenMs: Math.round(firstToken - start) }) } });
+      update({ isStreaming: false, feedbackDocumentIds:[...selectedDocIds], metrics: { durationMs: Math.round(performance.now() - start), ...(firstToken === undefined ? {} : { timeToFirstTokenMs: Math.round(firstToken - start) }) } });
     } catch (err) {
       const stopped = controller.signal.aborted;
       const message = err instanceof Error ? err.message : 'The request failed.';

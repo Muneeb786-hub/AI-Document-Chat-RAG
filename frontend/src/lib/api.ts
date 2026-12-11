@@ -41,7 +41,7 @@ export interface StructuredExtractionResult {
 export interface DocumentCompareResult {
   comparison_topic: string; summary: string;
   comparison_matrix: { aspect: string; document_details: Record<string, string>; key_contrast: string }[];
-  documents_analyzed: string[]; citations: Citation[];
+  documents_analyzed: string[]; citations: Citation[]; matrix_sources: Citation[];
 }
 
 export async function checkBackendHealth(): Promise<{ status: string; version?: string }> {
@@ -78,4 +78,19 @@ export function compareDocumentsApi(documentIds: string[], topic?: string): Prom
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ document_ids: documentIds, comparison_topic: topic || 'Key findings, methodology, and performance metrics', top_k_per_doc: 3 }),
   });
+}
+
+
+export interface FeedbackRecord { message_id: string; answer_sha256: string; rating: 'up' | 'down'; document_ids: string[]; verification: 'client_reported' }
+export async function saveFeedback(messageId: string, rating: 'up' | 'down' | null, answer: string, documentIds: string[]): Promise<void> {
+  const path = `/api/v1/feedback/${encodeURIComponent(messageId)}`;
+  if (rating === null) {
+    const response = await workspaceFetch(path, { method:'DELETE' });
+    if (!response.ok) throw await responseError(response);
+    return;
+  }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(answer));
+  const answer_sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
+  await request<FeedbackRecord>(path, { method:'PUT', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ rating, answer_sha256, document_ids:documentIds }) });
 }

@@ -63,6 +63,7 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
 
   return (
     <div className="space-y-3">
+      <p className="text-xs text-slate-400">Searchable text PDFs only. Scanned images require local OCR first; this app does not run OCR.</p>
       {/* Drag & Drop Zone */}
       <div
         role="button"

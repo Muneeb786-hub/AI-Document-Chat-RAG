@@ -38,10 +38,12 @@ def validate_release(release):
         raise ValueError('Invalid snapshot release identity')
 
 
-def backup(vectors, uploads, destination, release=None):
+def backup(vectors, uploads, destination, release=None, signing_key=None):
     if release is not None:
         validate_release(release)
     vectors, uploads, destination = validate_paths(vectors, uploads, destination)
+    if signing_key and any(Path(signing_key).resolve().is_relative_to(root) for root in (vectors,uploads,destination)):
+        raise ValueError('Signing keys must remain outside source storage and snapshots')
     if not vectors.is_dir() or not uploads.is_dir() or destination.exists():
         raise ValueError('Storage must exist and snapshot destination must not exist')
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -55,15 +57,28 @@ def backup(vectors, uploads, destination, release=None):
         if release is not None:
             manifest['release'] = dict(release)
         (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2))
+        if signing_key:
+            from operations.signatures import sign
+            sign(staging / 'manifest.json',signing_key,'snapshot')
         secure_tree(staging)
         staging.rename(destination)
 
 
-def restore(snapshot, vectors, uploads, expected_release=None):
+def restore(snapshot, vectors, uploads, expected_release=None, allowed_signers=None, signer_identity=None, require_signature=False):
     snapshot, vectors, uploads = validate_paths(snapshot, vectors, uploads)
-    manifest = json.loads((snapshot / 'manifest.json').read_text())
+    manifest_bytes=(snapshot / 'manifest.json').read_bytes()
+    signed=(snapshot / 'manifest.json.sig').exists()
+    if signed or require_signature or allowed_signers or signer_identity:
+        if not allowed_signers or not signer_identity:
+            raise ValueError('Signed restore requires external allowed signers and signer identity')
+        if Path(allowed_signers).resolve().is_relative_to(snapshot):
+            raise ValueError('Trusted signer configuration must be outside the snapshot')
+        from operations.signatures import verify
+        verify(snapshot/'manifest.json',allowed_signers,signer_identity,'snapshot',data=manifest_bytes)
+    manifest = json.loads(manifest_bytes)
     actual = inventory(snapshot)
     actual.pop('manifest.json', None)
+    actual.pop('manifest.json.sig', None)
     if manifest.get('version') not in (1,2) or manifest.get('files') != actual:
         raise ValueError('Snapshot integrity validation failed')
     if manifest['version'] == 2:
@@ -91,6 +106,10 @@ def main():
     parser.add_argument('--vectors', required=True, type=Path)
     parser.add_argument('--uploads', required=True, type=Path)
     parser.add_argument('--snapshot', required=True, type=Path)
+    parser.add_argument('--signing-key',type=Path)
+    parser.add_argument('--allowed-signers',type=Path)
+    parser.add_argument('--signer-identity')
+    parser.add_argument('--allow-unsigned',action='store_true',help='Explicitly accept a legacy unsigned snapshot')
     parser.add_argument('--release-root',type=Path)
     parser.add_argument('--release-manifest',type=Path)
     args = parser.parse_args()
@@ -101,9 +120,14 @@ def main():
         from operations.release import verified_checkout
         release = verified_checkout(args.release_root,json.loads(args.release_manifest.read_text()))
     if args.operation == 'backup':
-        backup(args.vectors, args.uploads, args.snapshot, release=release)
+        if args.allowed_signers or args.signer_identity or args.allow_unsigned:
+            parser.error('Restore-only signature options supplied for backup')
+        backup(args.vectors, args.uploads, args.snapshot, release=release,signing_key=args.signing_key)
     else:
-        restore(args.snapshot, args.vectors, args.uploads, expected_release=release)
+        if args.signing_key:
+            parser.error('Signing keys are backup-only')
+        restore(args.snapshot, args.vectors, args.uploads, expected_release=release,allowed_signers=args.allowed_signers,
+                signer_identity=args.signer_identity,require_signature=not args.allow_unsigned)
     print(args.operation + ' completed')
 
 

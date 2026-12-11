@@ -5,8 +5,8 @@ const token = process.env.WORKSPACE_ACCESS_TOKEN;
 if (!token) throw new Error('Use a disposable demo workspace and set WORKSPACE_ACCESS_TOKEN');
 const api = 'http://localhost:8008/api/v1';
 
-function syntheticPdf(): Buffer {
-  const content = 'BT /F1 12 Tf 50 750 Td (Lyra production backups are retained for 30 days.) Tj ET';
+function syntheticPdf(text = "Lyra production backups are retained for 30 days."): Buffer {
+  const content = `BT /F1 12 Tf 50 750 Td (${text}) Tj ET`;
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${content.length} >>\nstream\n${content}\nendstream`];
@@ -45,6 +45,26 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
     await input.fill('How many days are Lyra production backups retained?');
     await input.press('Enter');
     const source = page.getByRole('button', {name:`S1 ${name} p.1`,exact:true});
+    const helpful = page.getByRole('button',{name:'Mark response helpful',exact:true});
+    const saved = page.waitForResponse(response=>response.url().includes('/feedback/') && response.request().method()==='PUT');
+    await helpful.click();
+    const voteResponse = await saved;
+    expect(voteResponse.status()).toBe(200);
+    const votePath = new URL(voteResponse.url()).pathname;
+    expect((await request.get(`http://localhost:8008${votePath}`,{headers})).status()).toBe(200);
+    await expect(helpful).toHaveAttribute('aria-pressed','true');
+    await page.route('**/api/v1/feedback/**',route=>route.fulfill({status:503,contentType:'application/json',
+      headers:{'Access-Control-Allow-Origin':'http://localhost:3002','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'PUT,DELETE,OPTIONS'},
+      body:'{"detail":"Synthetic feedback failure."}'}));
+    await page.getByRole('button',{name:'Mark response needs review',exact:true}).click();
+    await expect(page.getByRole('alert').filter({hasText:'Synthetic feedback failure.'})).toBeVisible();
+    await expect(helpful).toHaveAttribute('aria-pressed','true');
+    await page.unroute('**/api/v1/feedback/**');
+    await helpful.click();
+    await expect(page.getByRole('status').filter({hasText:'Feedback removed.'})).toBeVisible();
+    expect((await request.get(`http://localhost:8008${votePath}`,{headers})).status()).toBe(404);
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth',await page.locator('html').evaluate(element=>element.clientWidth));
+
     if (process.env.PORTFOLIO_SCREENSHOTS === '1' && info.project.name === 'desktop') {
       const folder = resolve('../docs/screenshots'); mkdirSync(folder,{recursive:true});
       await page.screenshot({path:resolve(folder,'workspace-desktop.png'),animations:'disabled'});
@@ -61,6 +81,19 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
     await page.getByRole('tab',{name:'JSON',exact:true}).press('Home');
     await expect(sourceTab).toBeFocused();
     await expect(sourceTab).toHaveAttribute('aria-selected','true');
+    if (info.project.name !== 'desktop') {
+      const dialog = page.getByRole('dialog',{name:'Source inspector',exact:true});
+      await expect(dialog).toBeVisible();
+      for (let i=0;i<9;i++) {
+        await page.keyboard.press('Tab');
+        expect(await dialog.evaluate(element=>element.contains(document.activeElement))).toBe(true);
+      }
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(source).toBeFocused();
+      await source.click();
+    }
+
     await page.getByRole('button',{name:'Close source inspector',exact:true}).click();
     await expect(source).toBeFocused();
     const reference = 'a'.repeat(32);
@@ -89,4 +122,32 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
   } finally {
     if (docId) expect((await request.delete(`${api}/documents/${docId}`,{headers})).ok()).toBeTruthy();
   }
+});
+
+
+test('same-named documents stay separate in the evidence comparison table', async ({page,request})=>{
+  const headers={Authorization:`Bearer ${token}`};
+  const ids:string[]=[];
+  try {
+    for (const text of ['Lyra production backups are retained for 30 days.','Orion production backups are retained for 14 days.']) {
+      const response=await request.post(`${api}/documents/upload`,{headers,multipart:{file:{name:'operations.pdf',mimeType:'application/pdf',buffer:syntheticPdf(text)}}});
+      expect(response.status()).toBe(201); ids.push((await response.json()).document.id);
+    }
+    await page.goto('/'); await page.getByLabel('Workspace access token',{exact:true}).fill(token!);
+    await page.getByRole('button',{name:'Open workspace',exact:true}).click();
+    await page.getByRole('button',{name:'Expand Document Sidebar (Cmd+B)',exact:true}).click();
+    await expect(page.getByText('operations.pdf',{exact:true})).toHaveCount(2);
+    await page.getByRole('button',{name:'Select All',exact:true}).click();
+    await page.getByRole('button',{name:'Compare Selected (2)',exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:'Compare document evidence',exact:true});
+    await expect(dialog.getByRole('table')).toBeVisible();
+    await dialog.getByLabel('Comparison topic').fill('production backups retained days');
+    await dialog.getByRole('button',{name:'Retrieve evidence',exact:true}).click();
+    await expect(dialog.getByRole('table')).toContainText('30 days');
+    await expect(dialog.getByRole('table')).toContainText('14 days');
+    for (const id of ids) await expect(dialog.getByRole('columnheader').filter({hasText:id})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Compare Selected (2)',exact:true})).toBeFocused();
+  } finally { for (const id of ids) expect((await request.delete(`${api}/documents/${id}`,{headers})).ok()).toBeTruthy(); }
 });

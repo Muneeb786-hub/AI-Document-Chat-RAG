@@ -162,3 +162,12 @@ permissions and free Python/image security scanning. External AI transfers now d
 live use additionally requires explicit `ALLOW_EXTERNAL_AI=true` and reviewed data-transfer consent.
 Known unpatched dependencies have exact, expiring embedded-only decisions; a passing build does not
 mean vulnerability-free or enterprise-certified. Host/backup encryption remains an operator requirement.
+
+
+### Low audit remediation
+
+[Feedback, comparison, accessibility and signed provenance](docs/low-findings-remediation.md) now include
+private persisted votes, a source-evidence comparison table, phone keyboard checks, post-gate release
+attestations and optional signed offline snapshots. Scanned PDFs still require trusted local OCR before
+upload. Feedback is user-reported; comparison cells are retrieved excerpts, not verified inferred metrics.
+Legacy unsigned snapshot CLI restores now require explicit `--allow-unsigned`.

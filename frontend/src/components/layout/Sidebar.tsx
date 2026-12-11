@@ -81,7 +81,7 @@ export function Sidebar({
   }
 
   return (
-    <aside className="absolute inset-y-0 left-0 z-30 lg:static w-80 max-w-[90vw] md:w-88 border-r border-slate-800/80 bg-slate-950/70 flex flex-col h-full p-4 space-y-4 shrink-0 overflow-hidden transition-all duration-300">
+    <aside className="absolute inset-y-0 left-0 z-30 lg:static w-80 max-w-[90vw] md:w-88 border-r border-slate-800/80 bg-slate-950 flex flex-col h-full p-4 space-y-4 shrink-0 overflow-hidden transition-all duration-300">
       {/* Upload Zone & Collapse Header */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">

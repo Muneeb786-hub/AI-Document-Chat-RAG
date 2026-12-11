@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends
-from app.api.v1.endpoints import health, documents, chat
+from app.api.v1.endpoints import health, documents, chat, feedback
 from app.core.auth import require_workspace_access
 from app.core.config import settings
 
@@ -17,4 +17,5 @@ async def workspace_session():
 
 protected_router.include_router(documents.router, prefix="/documents", tags=["Document Management"])
 protected_router.include_router(chat.router, prefix="/chat", tags=["RAG Chat"])
+protected_router.include_router(feedback.router, prefix="/feedback", tags=["Private Feedback"])
 api_router.include_router(protected_router)

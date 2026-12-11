@@ -47,6 +47,14 @@ class DocumentRepository:
                 db.execute("ALTER TABLE documents ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'")
             db.execute('CREATE INDEX IF NOT EXISTS documents_owner ON documents(owner_id,status,index_name)')
             db.execute("PRAGMA user_version=2")
+            db.execute("""CREATE TABLE IF NOT EXISTS feedback (
+                owner_id TEXT NOT NULL, message_id TEXT NOT NULL, answer_sha256 TEXT NOT NULL,
+                rating TEXT NOT NULL CHECK(rating IN ('up','down')), updated_at REAL NOT NULL,
+                PRIMARY KEY(owner_id,message_id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS feedback_sources (
+                owner_id TEXT NOT NULL, message_id TEXT NOT NULL, doc_id TEXT NOT NULL,
+                PRIMARY KEY(owner_id,message_id,doc_id))""")
+            db.execute('CREATE INDEX IF NOT EXISTS feedback_document ON feedback_sources(doc_id)')
 
     @contextmanager
     def connection(self):
@@ -88,6 +96,8 @@ class DocumentRepository:
             raise RuntimeError('Ownership migration is offline only')
         with self.connection() as db:
             db.execute("UPDATE documents SET owner_id=? WHERE owner_id='legacy'", (owner,))
+            db.execute("UPDATE feedback SET owner_id=? WHERE owner_id='legacy'", (owner,))
+            db.execute("UPDATE feedback_sources SET owner_id=? WHERE owner_id='legacy'", (owner,))
 
     def owners(self):
         with self.connection() as db:
@@ -115,6 +125,10 @@ class DocumentRepository:
             row = db.execute("SELECT * FROM documents WHERE id=?" + clause, (document.id,) + parameters).fetchone()
             if row is None or row['status'] not in set(expected):
                 raise RuntimeError("Document state changed during the operation.")
+            if document.status in {'deleting','deleted'}:
+                db.execute("""DELETE FROM feedback WHERE (owner_id,message_id) IN
+                    (SELECT owner_id,message_id FROM feedback_sources WHERE doc_id=?)""", (document.id,))
+                db.execute("DELETE FROM feedback_sources WHERE NOT EXISTS (SELECT 1 FROM feedback f WHERE f.owner_id=feedback_sources.owner_id AND f.message_id=feedback_sources.message_id)")
             db.execute(
                 "UPDATE documents SET status=?, index_name=?, payload=?, cleanup_pending=?, updated_at=? WHERE id=?",
                 (document.status, index_name if index_name is not None else row['index_name'], document.model_dump_json(),

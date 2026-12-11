@@ -264,13 +264,19 @@ class RAGService:
             summary_text = self.NO_EVIDENCE
         else:
             summary_text = await llm_service.generate_response(messages)
-        # No matrix is returned until actual structured comparison is implemented.
-        comparison_matrix: List[ComparisonAspect] = []
+        # Deterministic evidence matrix, not invented generated metric extraction.
+        comparison_matrix = [ComparisonAspect(
+            aspect='Retrieved source excerpts',
+            document_details={doc_id:'\n\n'.join(f'{source.snippet} [{source.label}]' for source in sources if source.doc_id == doc_id)
+                              or 'No matching evidence was retrieved.' for doc_id in document_ids},
+            key_contrast='Source excerpts only; no inferred differences or missing values are fabricated.')]
+
 
         return DocumentCompareResponse(
             comparison_topic=comparison_topic,
             summary=summary_text,
             comparison_matrix=comparison_matrix,
+            matrix_sources=sources,
             documents_analyzed=doc_names,
             citations=self.answer_citations(sources, summary_text) if sources else [],
         )

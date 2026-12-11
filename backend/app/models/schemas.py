@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class PageExtract(BaseModel):
@@ -142,6 +142,13 @@ class StructuredExtractionResponse(BaseModel):
 class DocumentCompareRequest(BaseModel):
     """Request payload for comparing findings and metrics across multiple documents."""
     document_ids: List[str] = Field(..., min_length=2, max_length=10, description="List of at least two document UUIDs to compare")
+    @field_validator('document_ids')
+    @classmethod
+    def distinct_documents(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError('Select at least two distinct documents.')
+        return value
+
     comparison_topic: Optional[str] = Field(max_length=1500, default="Key findings, methodology, and quantitative performance metrics", description="Focus topic for comparative breakdown")
     top_k_per_doc: int = Field(default=3, ge=1, le=10, description="Number of context chunks to retrieve per document")
 
@@ -149,7 +156,7 @@ class DocumentCompareRequest(BaseModel):
 class ComparisonAspect(BaseModel):
     """Individual comparison point across analyzed documents."""
     aspect: str = Field(..., description="Topic or metric evaluated")
-    document_details: Dict[str, str] = Field(..., description="Findings per document name")
+    document_details: Dict[str, str] = Field(..., description="Retrieved passages keyed by immutable document ID")
     key_contrast: str = Field(..., description="Summary of key difference or takeaway")
 
 
@@ -158,5 +165,6 @@ class DocumentCompareResponse(BaseModel):
     comparison_topic: str
     summary: str
     comparison_matrix: List[ComparisonAspect] = Field(default_factory=list)
+    matrix_sources: List[ChatCitation] = Field(default_factory=list)
     documents_analyzed: List[str] = Field(default_factory=list)
     citations: List[ChatCitation] = Field(default_factory=list)

@@ -91,3 +91,13 @@ Residual gates remain explicit: application data is not encrypted by this code, 
 DLP, the backend remains single-host, model/multilingual quality is not independently measured, and
 unpatched Chroma/orjson advisories have narrowly scoped expiring reachability decisions. See the guide
 and retained scan artifacts before extending deployment scope. No production certification is implied.
+
+
+## Subsequent Low-finding remediation
+
+L1–L3 now have scoped fixes described in the [Low remediation guide](low-findings-remediation.md):
+durable private client-reported feedback, a document-ID-based retrieved-evidence comparison table,
+explicit searchable-PDF/OCR boundaries, phone-width and modal keyboard regressions, post-gate hosted
+release attestations and optional trusted-key offline manifest/snapshot signatures. OCR is deliberately
+unsupported, inferred comparison metrics are not fabricated, and accessibility/answer accuracy are
+not independently certified. Legacy unsigned snapshot CLI restores require explicit acceptance.

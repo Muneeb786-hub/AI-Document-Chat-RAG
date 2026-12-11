@@ -46,7 +46,11 @@ def main():
     command=['docker','compose']
     subprocess.run(command+['up','-d','--wait','--wait-timeout','180'],env=env,check=True)
     documents={owner:upload(owner) for owner in TOKENS}
+    vote_id=str(uuid.uuid4())
     try:
+        vote=json.dumps({'rating':'up','answer_sha256':'a'*64,'document_ids':[documents['alice']['id']]}).encode()
+        assert request('/feedback/'+vote_id,TOKENS['alice'],vote,'PUT')['rating']=='up'
+        denied('/feedback/'+vote_id,TOKENS['bob'],404)
         for owner,token in TOKENS.items():
             session=request('/session',token)
             assert session['access'] == 'private_corpus' and session['owner_id'] == owner
@@ -60,6 +64,8 @@ def main():
         denied('/documents',env['WORKSPACE_ACCESS_TOKEN'],401)
         subprocess.run(command+['restart','backend'],env=env,check=True)
         subprocess.run(command+['up','-d','--wait','--wait-timeout','180'],env=env,check=True)
+        assert request('/feedback/'+vote_id,TOKENS['alice'])['rating']=='up'
+        denied('/feedback/'+vote_id,TOKENS['bob'],404)
         for owner,token in TOKENS.items():
             rows=request('/documents',token)['documents']
             assert [d['id'] for d in rows] == [documents[owner]['id']]

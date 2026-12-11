@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ChatMessage as ChatMessageType, Citation } from '@/types/chat';
 import { CitationPill } from './CitationPill';
+import { saveFeedback } from '@/lib/api';
 import { formatTimeAgo } from '@/lib/utils';
 
 interface ChatMessageProps {
@@ -27,6 +28,10 @@ interface ChatMessageProps {
 export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
+  const [savingFeedback, setSavingFeedback] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
+  const canVote = Boolean(message.feedbackDocumentIds?.length && !message.error && !message.isStreaming && message.metrics);
   const isAssistant = message.role === 'assistant';
 
   const handleCopy = () => {
@@ -35,8 +40,15 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleFeedback = (type: 'up' | 'down') => {
-    setFeedback((prev) => (prev === type ? null : type));
+  const handleFeedback = async (type: 'up' | 'down') => {
+    if (!canVote || savingFeedback) return;
+    const next = feedback === type ? null : type;
+    setSavingFeedback(true); setFeedbackError(null); setFeedbackSaved(false);
+    try {
+      await saveFeedback(message.id, next, message.content, message.feedbackDocumentIds!);
+      setFeedback(next); setFeedbackSaved(true);
+    } catch (error) { setFeedbackError(error instanceof Error ? error.message : 'Unable to save feedback.'); }
+    finally { setSavingFeedback(false); }
   };
 
   return (
@@ -62,7 +74,7 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
       {/* Content Body */}
       <div className="flex-1 min-w-0 space-y-2">
         {/* Author Header & Floating Actions */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap gap-2 items-center justify-between">
           <div className="flex items-center space-x-2">
             <span className="text-xs font-bold text-white tracking-wide">
               {isAssistant ? 'Document Assistant' : 'You'}
@@ -74,10 +86,10 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
 
           {/* Action Toolbar on Message Hover */}
           {isAssistant && message.content && (
-            <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1 bg-slate-900/90 border border-slate-800 rounded-lg p-0.5 shadow-md backdrop-blur-sm">
+            <div className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 transition-opacity flex items-center space-x-1 bg-slate-900/90 border border-slate-800 rounded-lg p-0.5 shadow-md backdrop-blur-sm">
               <button
                 onClick={handleCopy}
-                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="min-h-8 min-w-8 grid place-items-center p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
                 title="Copy markdown text"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -86,28 +98,30 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
               {message.citations && message.citations.length > 0 && (
                 <button
                   onClick={() => onCitationClick(message.citations![0])}
-                  className="p-1 rounded-md text-slate-400 hover:text-cyan-400 hover:bg-slate-800 transition-colors"
+                  className="min-h-8 min-w-8 grid place-items-center p-1 rounded-md text-slate-400 hover:text-cyan-400 hover:bg-slate-800 transition-colors"
                   title="Inspect First Citation"
                 >
                   <Search className="w-3.5 h-3.5" />
                 </button>
               )}
 
-              <button
+              {canVote && <><button
+                disabled={savingFeedback} aria-pressed={feedback === 'up'} aria-label="Mark response helpful"
                 onClick={() => handleFeedback('up')}
-                className={`p-1 rounded-md transition-colors ${
+                className={`min-h-8 min-w-8 grid place-items-center p-1 rounded-md transition-colors ${
                   feedback === 'up'
                     ? 'text-emerald-400 bg-emerald-950/40'
                     : 'text-slate-400 hover:text-emerald-400 hover:bg-slate-800'
                 }`}
-                title="Accurate Grounding"
+                title="Save helpful vote (user-reported)"
               >
                 <ThumbsUp className="w-3.5 h-3.5" />
               </button>
 
               <button
+                disabled={savingFeedback} aria-pressed={feedback === 'down'} aria-label="Mark response needs review"
                 onClick={() => handleFeedback('down')}
-                className={`p-1 rounded-md transition-colors ${
+                className={`min-h-8 min-w-8 grid place-items-center p-1 rounded-md transition-colors ${
                   feedback === 'down'
                     ? 'text-red-400 bg-red-950/40'
                     : 'text-slate-400 hover:text-red-400 hover:bg-slate-800'
@@ -115,10 +129,14 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
                 title="Needs Review"
               >
                 <ThumbsDown className="w-3.5 h-3.5" />
-              </button>
+              </button></>}
             </div>
           )}
         </div>
+
+        {feedbackError && <p role="alert" className="text-xs text-red-300">{feedbackError}</p>}
+        {savingFeedback && <p role="status" className="text-xs text-slate-400">Saving feedback…</p>}
+        {feedbackSaved && <p role="status" className="text-xs text-slate-400">{feedback ? 'Feedback saved privately. This is a user rating, not verified answer accuracy.' : 'Feedback removed.'}</p>}
 
         {/* Message Markdown Body OR Skeleton Shimmer during stream initiation */}
         {message.isStreaming && !message.content ? (
