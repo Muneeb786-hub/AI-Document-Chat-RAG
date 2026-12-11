@@ -69,8 +69,12 @@ def test_cli_requires_clean_checkout_and_external_output(source):
     assert backed.returncode == 0, backed.stderr
     restored_vectors = source.parent/(source.name+'-restored-vectors')
     restored_uploads = source.parent/(source.name+'-restored-uploads')
-    restored = subprocess.run([sys.executable,'-m','operations.snapshot','restore','--vectors',str(restored_vectors),
-                              '--uploads',str(restored_uploads)]+common,cwd=backend,capture_output=True,text=True)
+    restore_command = [sys.executable,'-m','operations.snapshot','restore','--vectors',str(restored_vectors),
+                       '--uploads',str(restored_uploads)]+common
+    refused = subprocess.run(restore_command,cwd=backend,capture_output=True,text=True)
+    assert refused.returncode != 0 and 'Signed restore requires' in refused.stderr
+    assert not restored_vectors.exists() and not restored_uploads.exists()
+    restored = subprocess.run(restore_command+['--allow-unsigned'],cwd=backend,capture_output=True,text=True)
     assert restored.returncode == 0, restored.stderr
     assert (restored_uploads/'source.pdf').read_bytes() == b'synthetic-source'
     unsafe = subprocess.run(command+['--output',str(source/'manifest.json')],capture_output=True,text=True,cwd=__import__('pathlib').Path(__file__).resolve().parents[1])
