@@ -125,7 +125,7 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
 });
 
 
-test('same-named documents stay separate in the evidence comparison table', async ({page,request})=>{
+test('same-named documents stay separate in the evidence comparison table', async ({page,request},info)=>{
   const headers={Authorization:`Bearer ${token}`};
   const ids:string[]=[];
   try {
@@ -146,6 +146,10 @@ test('same-named documents stay separate in the evidence comparison table', asyn
     await expect(dialog.getByRole('table')).toContainText('30 days');
     await expect(dialog.getByRole('table')).toContainText('14 days');
     for (const id of ids) await expect(dialog.getByRole('columnheader').filter({hasText:id})).toBeVisible();
+    if (process.env.PORTFOLIO_SCREENSHOTS === '1' && info.project.name === 'desktop') {
+      const folder = resolve('../docs/screenshots'); mkdirSync(folder,{recursive:true});
+      await page.screenshot({path:resolve(folder,'comparison-desktop.png'),animations:'disabled'});
+    }
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Compare Selected (2)',exact:true})).toBeFocused();

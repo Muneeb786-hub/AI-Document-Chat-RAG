@@ -1,38 +1,58 @@
 # Five-minute demo walkthrough
 
-Use a disposable local demo workspace. This walkthrough does not need a provider key, cloud account
-or customer documents. Start with the demo-mode commands in the repository README. Do not show the
-workspace token on a recording; enter it before starting the capture. Everyone with it shares access.
+Use a disposable local **demo-mode** workspace and synthetic text-searchable PDFs. No provider key,
+cloud account or paid service is needed. Follow the README's Docker commands. Enter the disposable
+workspace token before recording; never display it. The shared demo token grants the same corpus to
+all holders. Personal credentials can instead enable private corpora; see [access setup](high-findings-remediation.md).
 
-| Time | Action | What to explain |
+## Synthetic material
+
+Prepare two one-page text-searchable PDFs locally (print these sentences to PDF). Do not use scans:
+
+- `lyra-policy.pdf`: **Lyra production backups are retained for 30 days.**
+- `orion-policy.pdf`: **Orion production backups are retained for 14 days.**
+
+The browser tests generate equivalent PDFs without extra tools. Screenshots use `browser-desktop.pdf`
+for the single-document flow and two `operations.pdf` files for the same-name comparison regression.
+These are test fixtures, not customer policies. OCR is unsupported; do not imply scanned pages work.
+
+| Time | Action | Explain |
 | --- | --- | --- |
-| 0:00 | Open the workspace after token entry | Point out the demo label: lexical retrieval and literal excerpts, no generated answer |
-| 0:30 | Expand the sidebar; upload a synthetic text PDF or load the sample | The upload creates durable source files, metadata and an index—not a browser-only record |
-| 1:15 | Select the document; ask a question about a stated fact | Selection scopes retrieval; a similarity score is not answer confidence |
-| 2:00 | Select S1 | Show the exact excerpt, page number and character range; this is extracted text, not a PDF viewer |
-| 2:45 | Navigate source tabs using arrows, Home and End; close the inspector | Focus returns to its source control; failures appear as alerts with safe request references |
-| 3:15 | Restart only the backend, then reload and re-enter the token | The token clears on refresh; the stored document and index survive |
-| 4:00 | Delete only the demo document and verify retrieval no longer uses it | Deletion and recovery use the persistent lifecycle journal |
-| 4:30 | Show CI/evaluation and the final audit | Offline fixtures do not establish live-model accuracy; shared-workspace access is explicit |
+| 0:00 | Open the workspace after token entry | Demo mode uses lexical retrieval and literal excerpts; no generated model answer or provider call. |
+| 0:25 | Expand the sidebar and upload `lyra-policy.pdf` | Source bytes, metadata and index persist on disk; upload failures remain visible. |
+| 0:55 | Select Lyra; ask “How many days are Lyra production backups retained?” | Document selection scopes retrieval. The expected excerpt states 30 days; similarity is not confidence. |
+| 1:25 | Open S1; inspect the highlight, page and source range | Offsets refer to extracted page text, not a rendered PDF. Keyboard tabs use arrows/Home/End; Escape closes the narrow modal and restores focus. |
+| 2:00 | Close the inspector and mark the answer helpful | The vote is saved privately after API success. It is client-reported metadata, not proof of correct generation. Chat history remains memory-only. |
+| 2:20 | Upload Orion, select both, then choose Compare Selected | Retrieve evidence for “production backups retained days”. Columns use document IDs; cells should show 30 and 14 days. These are excerpts, not inferred metrics. |
+| 3:00 | Restart only the backend; reload and re-enter the same token | Documents and the index survive; in-memory chat and credentials clear. Keep the same project and volumes. |
+| 3:40 | Delete both demo documents; query again | With no indexed evidence, expect the explicit no-evidence response and no citations. Deletion removes the active documents/index and associated votes. |
+| 4:15 | Show CI, evaluation limits and the audit | Automated fixtures test ranking, offsets, refusal and failure handling; they do not measure general live-model accuracy or certify enterprise security. |
 
-For the supplied sample, try **“Explain multi-head attention”**. For a one-page synthetic policy
-containing **“Lyra production backups are retained for 30 days.”**, ask **“How many days are Lyra
-production backups retained?”**. Demo mode quotes relevant excerpts rather than synthesizing prose.
-An unrelated question can still retrieve lexical neighbors: do not present demo lexical matching as
-semantic answerability detection. Backend tests separately exercise missing-evidence refusal contracts.
+An unrelated question can still retrieve lexical neighbors in demo mode. Use the **empty-corpus**
+step for a deterministic no-evidence demonstration; do not promise semantic answerability detection.
+A failed provider stream is tested locally by browser interception, not by sending paid requests.
+Do not present those injected test responses as real provider outages.
 
-Restart without destroying data:
+## Restart and reproduce
 
 ```sh
 docker compose restart backend
 docker compose up -d --wait --wait-timeout 180
 ```
 
-Keep the same Compose project and volumes. Do not use `down --volumes`. Use only synthetic documents
-and a disposable token. Do not demonstrate actual provider failure by making paid requests: the
-browser regression test injects explicit-error and missing-completion streams locally and checks that
-citations and success state are cleared before a subsequent real demo query succeeds.
+Do not use `down --volumes` on valuable data. In a separate disposable workspace, export its token
+and run from `frontend/`:
 
-For independent reviewers, the reproducible tests are `npm run test:e2e` against the running demo stack
-and the CI container job's API restart/deletion smoke test. A successful run is evidence of those flows,
-not a public deployment, a load benchmark or an accessibility/security certification.
+```sh
+npm ci --no-audit --no-fund
+npx playwright install chromium
+npm run test:e2e
+# Opt-in: refresh actual synthetic UI captures, including phone and comparison views
+PORTFOLIO_SCREENSHOTS=1 npm run test:e2e
+```
+
+The six flows cover upload, exact highlights, successful/failed feedback, incomplete/error streams,
+keyboard focus and same-named document comparison. They delete their own documents in cleanup.
+Docker restart/private-ownership checks are separate CI smoke tests. See [screenshots](screenshots/README.md)
+and the [current audit](final-technical-audit.md). No public deployment or independent accessibility,
+security or model-quality certification is implied.

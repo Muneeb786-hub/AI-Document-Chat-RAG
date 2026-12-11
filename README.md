@@ -1,13 +1,15 @@
 # Document retrieval workspace
 
-[![Test and build](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml/badge.svg?branch=fix/document-persistence)](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml)
+[![Test and build](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml)
 
 A PDF knowledge workspace built with **Next.js 16, React 19, FastAPI, SQLite and ChromaDB**.
 It demonstrates durable document ingestion, scoped retrieval, inspectable source references and
 failure-safe streaming—not just a chat interface around an upload button.
 
-**Portfolio scope:** a tested single-workspace application. The legacy demo token shares one corpus. Optional personal credentials enable private corpora
-with durable owner scoping; configure them before sharing access between different users. This is not a deployed multi-tenant enterprise service.
+**Portfolio scope:** a tested, self-hostable application with one backend writer. The legacy demo
+token shares one corpus. Optional personal credentials enable private corpora with durable owner
+scoping; configure them before sharing access between different users. This is not a deployed
+multi-tenant enterprise service.
 
 ![Demo workspace with a real retrieved source excerpt](docs/screenshots/workspace-desktop.png)
 
@@ -22,15 +24,20 @@ excerpts, not generated model answers. No customer documents or provider keys ar
 - Rerank a bounded vector candidate pool using exact query coverage; retain original cosine scores.
 - Inspect exact page-relative Unicode offsets and highlighted snippets through stable source labels.
 - Stream live-provider answers with source-reference validation; surface outages and incomplete streams.
+- Configure personal bearer credentials for private corpora, with explicit legacy-owner migration.
+- Compare retrieved evidence by document ID and save private, client-reported response feedback.
+- Parse PDFs in bounded child processes, with Linux syscall confinement in the supported containers.
 - Use isolated **demo mode** for lexical retrieval and quoted excerpts with no provider calls.
 - Export Markdown, JSON or escaped print output; use keyboard upload and source-inspector navigation.
 - Diagnose failures with server request IDs and bounded local service timing/outcome logs.
 - Back up/restore an offline workspace and optionally bind snapshots to a verified release identity.
 
 Live natural-language answers and comparisons now accept only validated source quotations or refusal.
-Structured extraction is schema-validated but explicitly unverified at the field-support level. Comparison
-matrices, OCR, per-user ownership and semantic claim verification are **not implemented**. Reference
-validation identifies supplied sources; it does not prove that a claim follows from them.
+Comparison tables contain retrieved excerpts, not inferred metrics. Structured extraction is
+schema-validated but explicitly unverified at the field-support level. **OCR and general semantic
+claim verification are not implemented.** Quotation validation checks source fidelity; it does not
+prove question relevance or real-world truth. Chat history remains memory-only; saved feedback does
+not store raw questions or answers.
 
 ## Try it without provider costs
 
@@ -38,7 +45,7 @@ Prerequisites: Docker Desktop/Engine with Compose. Local development and CI use 
 These commands use demo mode and standard local containers; they do not provision cloud resources.
 
 ```sh
-git clone --branch fix/document-persistence https://github.com/Muneeb786-hub/AI-Document-Chat-RAG.git
+git clone https://github.com/Muneeb786-hub/AI-Document-Chat-RAG.git
 cd AI-Document-Chat-RAG
 export APP_MODE=demo
 export OPENAI_API_KEY=
@@ -71,7 +78,8 @@ code points in extracted page text, with an exclusive end. Legacy indexes requir
 the application does not silently regenerate embeddings on startup.
 
 [All screenshots and capture instructions](docs/screenshots/README.md) ·
-[Narrow-width capture](docs/screenshots/citation-narrow.png) ·
+[Phone capture](docs/screenshots/citation-phone.png) ·
+[Evidence comparison](docs/screenshots/comparison-desktop.png) ·
 [Final technical audit and remaining risks](docs/final-technical-audit.md)
 
 ## Architecture and engineering decisions
@@ -124,13 +132,17 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-At the portfolio review baseline: **240 backend tests, 13 frontend regressions and two Chromium
-viewport flows**. CI additionally checks dependency consistency, release manifests, Docker builds,
+Verified runtime baseline [`d88a9d3`](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/runs/48805757017)
+passed **297 backend tests, 14 frontend regressions and six Chromium flows** at desktop, tablet and
+phone widths. CI additionally checks dependency consistency, release manifests, Docker builds,
 non-root users, authentication, restart persistence and deletion. Test counts are a dated baseline,
-not a coverage percentage; the linked Actions run is the authority for each commit.
+not a coverage percentage; use the latest successful `main` Actions run for the published release.
+CI also produces Python/image advisory reports, image SBOMs and a post-gate source-manifest attestation.
+Known dependency exceptions and unpatched OS findings remain; passing CI does not mean vulnerability-free.
 
 The versioned [evaluation dataset](backend/evaluation/dataset.json) contains 16 synthetic questions
-with annotated evidence and separate development/acceptance reports. Offline generation is scripted
+with annotated evidence and separate development/acceptance reports, plus nine supplemental
+Spanish/French/German cases. Offline generation is scripted
 for contract tests. **Live-model answer accuracy has not been measured.** The strict alias scorer
 is not a general semantic-entailment judge. See [evaluation definitions and limits](docs/evaluation.md).
 
@@ -139,7 +151,11 @@ is not a general semantic-entailment judge. See [evaluation definitions and limi
 - Personal credentials and explicit legacy-owner migration must be configured for private corpora;
   password login, SSO, collaborative roles and independently audited enterprise tenancy are not implemented.
 - Independently reviewed evaluation data, live-provider quality measurements and broader language coverage.
-- OCR, parser isolation/resource budgets, load testing and multi-worker ingestion/storage design.
+- OCR if required by a real use case; it is currently unsupported.
+- Representative workload/SLO testing and larger-corpus retrieval checks. Bounded parser isolation and a
+  synthetic local load probe exist; distributed ingestion and multi-writer storage do not.
+- Review expiring Chroma/orjson advisory exceptions before **25 December 2026**; apply fixed releases
+  when available. See the [exact exceptions](security/advisory-exceptions.json).
 - Operator-managed HTTPS hosting, private deployment secrets, monitoring/retention and off-machine backups.
 - Independent accessibility/security review; tested keyboard behavior is not a certification.
 
@@ -150,24 +166,12 @@ The [final audit](docs/final-technical-audit.md) classifies these gaps and cites
 
 [MIT](LICENSE) · Copyright © 2026 Muneeb Riaz.
 
-See [High-finding remediation and migration instructions](docs/high-findings-remediation.md) for
-private-corpus credentials, schema-version compatibility and the stricter quotation-only answer contract.
+## Implementation and migration notes
 
+- [Private-corpus credentials, migration and quotation-only answers](docs/high-findings-remediation.md).
+- [Parser confinement, quotas, data-transfer consent, evaluation and scanning](docs/medium-findings-remediation.md).
+- [Persisted feedback, evidence comparison, keyboard access and signed provenance](docs/low-findings-remediation.md).
 
-### Medium audit remediation
-
-See [controls, migration notes and remaining deployment requirements](docs/medium-findings-remediation.md)
-for bounded PDF parsing, persistent per-user quotas, expanded offline evaluation, private storage/log
-permissions and free Python/image security scanning. External AI transfers now default to disabled;
-live use additionally requires explicit `ALLOW_EXTERNAL_AI=true` and reviewed data-transfer consent.
-Known unpatched dependencies have exact, expiring embedded-only decisions; a passing build does not
-mean vulnerability-free or enterprise-certified. Host/backup encryption remains an operator requirement.
-
-
-### Low audit remediation
-
-[Feedback, comparison, accessibility and signed provenance](docs/low-findings-remediation.md) now include
-private persisted votes, a source-evidence comparison table, phone keyboard checks, post-gate release
-attestations and optional signed offline snapshots. Scanned PDFs still require trusted local OCR before
-upload. Feedback is user-reported; comparison cells are retrieved excerpts, not verified inferred metrics.
-Legacy unsigned snapshot CLI restores now require explicit `--allow-unsigned`.
+Live external transfers default to disabled. Regex masking is best effort, not comprehensive DLP;
+host/backup encryption and deployment security remain operator responsibilities. Signed snapshot CLI
+restore verifies trusted identities; legacy unsigned restores require explicit `--allow-unsigned`.

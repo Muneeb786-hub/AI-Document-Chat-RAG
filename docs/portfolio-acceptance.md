@@ -16,7 +16,7 @@ Before demonstrating a release:
 4. Run an offline snapshot/restore drill in disposable directories. Never demonstrate recovery against
    an active workspace or use `down --volumes` on valuable data.
 5. Show the shared-workspace warning, demo label, refusal case and provider-failure behavior. Explain
-   missing OCR, single-worker storage and the absence of multi-user isolation and semantic guarantees.
+   missing OCR, single-worker storage and the need to configure personal credentials for private corpora, and the absence of general semantic guarantees.
 
 For incidents, use the response's X-Request-ID to locate local `http_request` and `service_stage`
 entries. Stage events expose bounded stage names, elapsed time, outcome and process-local cumulative
@@ -26,4 +26,4 @@ retrieval time to distinguish provider latency from storage/filtering work. Do n
 source content or raw logs into public issues. Restrict log access and retention.
 
 No cloud monitoring, paid deployment or model calls are required for these checks. Keep production
-rollout and any future multi-user change separately reviewed.
+rollout and any future collaborative-role change separately reviewed.
