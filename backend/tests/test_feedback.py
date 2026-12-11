@@ -104,3 +104,21 @@ def test_explicit_legacy_owner_migration_preserves_votes(tmp_path):
     try:
         assert FeedbackService(repository).get(message)['document_ids']==[document.id]
     finally: owner_context.reset(context)
+
+
+def test_cleanup_removes_all_references_for_affected_votes_only(tmp_path):
+    repository=DocumentRepository(tmp_path/'metadata.sqlite3')
+    first,second=create(repository,'alice'),create(repository,'alice')
+    service=FeedbackService(repository)
+    affected,unrelated=str(uuid.uuid4()),str(uuid.uuid4())
+    context=owner_context.set('alice')
+    try:
+        service.save(affected,'a'*64,'up',[first.id,second.id])
+        service.save(unrelated,'b'*64,'down',[second.id])
+        repository.update(first.model_copy(update={'status':'deleting'}),expected={'ready'})
+        with pytest.raises(HTTPException): service.get(affected)
+        assert service.get(unrelated)['rating']=='down'
+        with repository.connection() as db:
+            assert db.execute('SELECT COUNT(*) FROM feedback_sources WHERE message_id=?',(affected,)).fetchone()[0]==0
+            assert db.execute('SELECT COUNT(*) FROM feedback_sources').fetchone()[0]==1
+    finally: owner_context.reset(context)

@@ -55,6 +55,7 @@ class DocumentRepository:
                 owner_id TEXT NOT NULL, message_id TEXT NOT NULL, doc_id TEXT NOT NULL,
                 PRIMARY KEY(owner_id,message_id,doc_id))""")
             db.execute('CREATE INDEX IF NOT EXISTS feedback_document ON feedback_sources(doc_id)')
+            db.execute('CREATE INDEX IF NOT EXISTS feedback_expiry ON feedback(updated_at)')
 
     @contextmanager
     def connection(self):
@@ -128,7 +129,7 @@ class DocumentRepository:
             if document.status in {'deleting','deleted'}:
                 db.execute("""DELETE FROM feedback WHERE (owner_id,message_id) IN
                     (SELECT owner_id,message_id FROM feedback_sources WHERE doc_id=?)""", (document.id,))
-                db.execute("DELETE FROM feedback_sources WHERE NOT EXISTS (SELECT 1 FROM feedback f WHERE f.owner_id=feedback_sources.owner_id AND f.message_id=feedback_sources.message_id)")
+                db.execute("DELETE FROM feedback_sources WHERE (owner_id,message_id) IN (SELECT owner_id,message_id FROM feedback_sources WHERE doc_id=?)", (document.id,))
             db.execute(
                 "UPDATE documents SET status=?, index_name=?, payload=?, cleanup_pending=?, updated_at=? WHERE id=?",
                 (document.status, index_name if index_name is not None else row['index_name'], document.model_dump_json(),

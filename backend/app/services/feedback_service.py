@@ -40,8 +40,9 @@ class FeedbackService:
 
     @staticmethod
     def _prune(db):
-        db.execute('DELETE FROM feedback WHERE updated_at<?',(time.time()-90*86400,))
-        db.execute('DELETE FROM feedback_sources WHERE NOT EXISTS (SELECT 1 FROM feedback f WHERE f.owner_id=feedback_sources.owner_id AND f.message_id=feedback_sources.message_id)')
+        cutoff=time.time()-90*86400
+        db.execute('DELETE FROM feedback_sources WHERE (owner_id,message_id) IN (SELECT owner_id,message_id FROM feedback WHERE updated_at<?)',(cutoff,))
+        db.execute('DELETE FROM feedback WHERE updated_at<?',(cutoff,))
 
     def get(self,message_id):
         owner=self.owner()
