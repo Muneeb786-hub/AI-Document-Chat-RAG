@@ -5,6 +5,7 @@ from httpx import AsyncClient, ASGITransport
 from starlette.requests import Request
 
 from app.main import app
+from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
 from app.core.security import (
     sanitize_filename,
@@ -137,7 +138,7 @@ def test_rag_prompt_xml_containerization():
 
     assert len(messages) == 2
     user_content = messages[1]["content"]
-    assert '<document_context security_boundary="immutable">' in user_content
+    assert '<document_context>' in user_content
     assert "<user_question>" in user_content
     assert "28% year-over-year" in user_content
 
@@ -171,7 +172,7 @@ def test_in_memory_rate_limiter_logic():
 async def test_security_headers_and_malicious_upload_rejection():
     """Integration test verifying OWASP security headers and fake file rejection."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=AUTH_HEADERS) as client:
         # 1. Verify Security Headers on Health Endpoint
         res = await client.get(f"{settings.API_V1_STR}/health")
         assert res.status_code == 200

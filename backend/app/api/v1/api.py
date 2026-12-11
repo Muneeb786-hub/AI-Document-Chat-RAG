@@ -1,9 +1,21 @@
-from fastapi import APIRouter
-from app.api.v1.endpoints import health, documents, chat
+from fastapi import APIRouter, Depends
+from app.api.v1.endpoints import health, documents, chat, feedback
+from app.core.auth import require_workspace_access
+from app.core.config import settings
 
 api_router = APIRouter()
-
-# Register endpoint routers
 api_router.include_router(health.router, tags=["System Health"])
-api_router.include_router(documents.router, prefix="/documents", tags=["Document Management"])
-api_router.include_router(chat.router, prefix="/chat", tags=["RAG Chat"])
+protected_router = APIRouter(dependencies=[Depends(require_workspace_access)])
+
+@protected_router.get("/session", tags=["Workspace"])
+async def workspace_session():
+    from app.core.identity import credentials, owner_context
+    result = {"mode": settings.APP_MODE, "access": "private_corpus" if credentials() else "shared_workspace"}
+    if result["access"] == "private_corpus":
+        result["owner_id"] = owner_context.get()
+    return result
+
+protected_router.include_router(documents.router, prefix="/documents", tags=["Document Management"])
+protected_router.include_router(chat.router, prefix="/chat", tags=["RAG Chat"])
+protected_router.include_router(feedback.router, prefix="/feedback", tags=["Private Feedback"])
+api_router.include_router(protected_router)

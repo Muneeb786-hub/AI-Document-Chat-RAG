@@ -28,14 +28,13 @@ class InMemoryRateLimiter:
         Returns:
             Tuple of (is_allowed: bool, retry_after_seconds: int)
         """
-        # Determine client IP from headers or direct connection
-        forwarded_for = request.headers.get("X-Forwarded-For")
-        if forwarded_for:
-            client_ip = forwarded_for.split(",")[0].strip()
-        else:
-            client_ip = request.client.host if request.client else "127.0.0.1"
-
-        current_time = time.time()
+        # Only use the ASGI peer. Uvicorn proxy-header processing is disabled by default.
+        client_ip = request.client.host if request.client else "unknown"
+        current_time = time.monotonic()
+        cutoff = current_time - self.window_seconds
+        for ip in list(self._access_records):
+            if not self._access_records[ip] or self._access_records[ip][-1] <= cutoff:
+                del self._access_records[ip]
         self._cleanup_old_records(client_ip, current_time)
 
         records = self._access_records[client_ip]
@@ -50,28 +49,77 @@ class InMemoryRateLimiter:
         return True, 0
 
 
-# Pre-configured rate limiters for upload and chat endpoints
-upload_rate_limiter = InMemoryRateLimiter(requests_per_window=15, window_seconds=60)
-chat_rate_limiter = InMemoryRateLimiter(requests_per_window=45, window_seconds=60)
+class PersistentRateLimiter:
+    """Atomic on-disk quotas for the supported single-host backend; never store bearer tokens."""
+
+    def __init__(self, name, requests_per_window, database_path=None, window_seconds=60):
+        from app.core.config import settings
+        from pathlib import Path
+        self.name = name
+        self.requests_per_window = requests_per_window
+        self.window_seconds = window_seconds
+        self.database_path = Path(database_path or Path(settings.CHROMA_PERSIST_DIRECTORY) / 'quotas.sqlite3')
+
+    def _connection(self):
+        import sqlite3
+        from app.core.storage_privacy import private_directory
+        private_directory(self.database_path.parent)
+        db = sqlite3.connect(self.database_path, timeout=2)
+        try:
+            db.execute('CREATE TABLE IF NOT EXISTS quota_events (bucket TEXT, subject TEXT, stamp REAL)')
+            db.execute('CREATE INDEX IF NOT EXISTS quota_subject ON quota_events(bucket,subject,stamp)')
+            return db
+        except Exception:
+            db.close()
+            raise
+
+    def reset(self):
+        # Offline/test maintenance only, never an HTTP endpoint.
+        with self._connection() as db:
+            db.execute('DELETE FROM quota_events WHERE bucket=?', (self.name,))
+        db.close()
+
+    def check_rate_limit(self, request):
+        import hashlib
+        import sqlite3
+        from app.core.identity import owner_context
+        owner = owner_context.get()
+        subject = ('user:' + owner) if owner and owner != 'legacy' else 'peer:' + (request.client.host if request.client else 'unknown')
+        subject = hashlib.sha256(subject.encode()).hexdigest()
+        now = time.time()
+        db = None
+        try:
+            db = self._connection()
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                db.execute('DELETE FROM quota_events WHERE stamp<=?', (now-self.window_seconds,))
+                count, oldest = db.execute('SELECT COUNT(*),MIN(stamp) FROM quota_events WHERE bucket=? AND subject=?', (self.name,subject)).fetchone()
+                if count >= self.requests_per_window:
+                    return False, max(1, int(self.window_seconds - (now-oldest)) + 1)
+                if db.execute('SELECT COUNT(*) FROM quota_events').fetchone()[0] >= 10000:
+                    return False, self.window_seconds
+                db.execute('INSERT INTO quota_events VALUES (?,?,?)', (self.name, subject, now))
+            return True, 0
+        except sqlite3.Error:
+            raise HTTPException(503, 'Request quota storage is unavailable. Please retry.') from None
+        finally:
+            if db is not None:
+                db.close()
+
+
+upload_rate_limiter = PersistentRateLimiter('upload', 15)
+chat_rate_limiter = PersistentRateLimiter('chat', 45)
 
 
 async def rate_limit_upload_dependency(request: Request) -> None:
-    """FastAPI route dependency enforcing document upload rate limits."""
-    allowed, retry_after = upload_rate_limiter.check_rate_limit(request)
+    import asyncio
+    allowed, retry_after = await asyncio.to_thread(upload_rate_limiter.check_rate_limit, request)
     if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Rate limit exceeded for document uploads. Please wait {retry_after} seconds.",
-            headers={"Retry-After": str(retry_after)},
-        )
+        raise HTTPException(429, 'Document upload quota exceeded. Please retry later.', headers={'Retry-After':str(retry_after)})
 
 
 async def rate_limit_chat_dependency(request: Request) -> None:
-    """FastAPI route dependency enforcing chat generation rate limits."""
-    allowed, retry_after = chat_rate_limiter.check_rate_limit(request)
+    import asyncio
+    allowed, retry_after = await asyncio.to_thread(chat_rate_limiter.check_rate_limit, request)
     if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Rate limit exceeded for conversational queries. Please wait {retry_after} seconds.",
-            headers={"Retry-After": str(retry_after)},
-        )
+        raise HTTPException(429, 'Query quota exceeded. Please retry later.', headers={'Retry-After':str(retry_after)})

@@ -1,9 +1,14 @@
+import asyncio
+from app.core.diagnostics import measured, stage_timer
 from typing import List, Optional, Tuple
 from app.core.config import settings
 from app.core.logging import logger
 from app.models.schemas import DocumentChunk
 from app.services.embedding_service import embedding_service
 from app.services.vector_store import vector_store
+from app.services.document_repository import document_repository
+from app.services.citation_service import citation_service
+from app.services.ranking_service import rerank_chunks
 
 
 class RetrievalService:
@@ -16,26 +21,11 @@ class RetrievalService:
         self.default_top_k = settings.TOP_K_RETRIEVAL
         self.default_threshold = settings.SIMILARITY_SCORE_THRESHOLD
 
-    def format_context_blocks(self, chunks: List[DocumentChunk]) -> str:
-        """
-        Format retrieved chunks into clean, cited context blocks for the LLM prompt.
+    def format_context_blocks(self, chunks: List[DocumentChunk], query: str = '') -> str:
+        sources = citation_service.generate_grounded_citations(chunks, query=query)
+        return citation_service.format_sources(sources)
 
-        Format:
-        ---
-        [Source: <filename> | Page <page_number>]
-        <content>
-        """
-        if not chunks:
-            return ""
-
-        context_blocks = []
-        for chunk in chunks:
-            header = f"[Source: {chunk.doc_name} | Page {chunk.page_number}]"
-            block = f"{header}\n{chunk.content.strip()}"
-            context_blocks.append(block)
-
-        return "\n\n---\n\n".join(context_blocks)
-
+    @measured('retrieval')
     async def retrieve_relevant_chunks(
         self,
         query: str,
@@ -54,43 +44,54 @@ class RetrievalService:
 
         Returns:
             Tuple containing:
-            - Filtered list of DocumentChunk instances ordered by similarity.
+            - Filtered list of DocumentChunk instances ordered by hybrid relevance.
             - Formatted context string ready for LLM prompt injection.
         """
         query_str = query.strip()
+        if document_ids == []:
+            return [], ""
         if not query_str:
             return [], ""
 
         k = top_k or self.default_top_k
-        min_score = score_threshold if score_threshold is not None else 0.0
+        min_score = score_threshold if score_threshold is not None else self.default_threshold
 
-        logger.info("Executing semantic retrieval for query: '%s' (top_k=%d, doc_filter=%s, min_score=%.2f)", query_str, k, document_ids, min_score)
+        logger.info("Executing retrieval (top_k=%d, selected_documents=%s)", k, len(document_ids) if document_ids is not None else "all")
+
+        eligible_ids = document_repository.ready_ids(vector_store.COLLECTION_NAME, document_ids)
+        if not eligible_ids:
+            return [], ""
 
         # 1. Generate query embedding
-        query_embedding = await embedding_service.embed_query(query_str)
+        with stage_timer('query_embedding'):
+            query_embedding = await embedding_service.embed_query(query_str)
 
-        # 2. Query ChromaDB vector index
-        raw_chunks = vector_store.query_similar_chunks(
-            query_embedding=query_embedding,
-            doc_ids=document_ids,
-            top_k=k,
-        )
+        # 2. Retrieve a bounded candidate pool before applying the requested result limit.
+        candidate_k = max(k, min(80, k * 4))
+        # All candidates remain scoped to durable, ready documents in this index.
+        with stage_timer('vector_search'):
+            raw_chunks = await asyncio.to_thread(vector_store.query_similar_chunks,
+                query_embedding=query_embedding,
+                doc_ids=eligible_ids,
+                top_k=candidate_k,
+            )
 
         # 3. Apply score thresholding (if specified > 0.0)
+        still_ready = set(document_repository.ready_ids(vector_store.COLLECTION_NAME, [chunk.doc_id for chunk in raw_chunks]))
         filtered_chunks: List[DocumentChunk] = []
         for chunk in raw_chunks:
-            if min_score > 0.0 and chunk.similarity_score is not None:
-                if chunk.similarity_score < min_score:
-                    continue
+            if chunk.doc_id not in still_ready or chunk.doc_id not in eligible_ids:
+                continue
+            if chunk.similarity_score is None or not min_score <= chunk.similarity_score <= 1.0:
+                continue
             filtered_chunks.append(chunk)
 
-        # Fallback: if threshold was too strict and filtered everything out, keep the top match
-        if not filtered_chunks and raw_chunks:
-            logger.info("Threshold filtered all chunks; falling back to highest scoring chunk (%s)", str(raw_chunks[0].similarity_score))
-            filtered_chunks = [raw_chunks[0]]
+        # 4. Exact query terms can distinguish near-identical policy documents.
+        # Thresholds still use the original cosine score; reranking never revives rejected evidence.
+        filtered_chunks = rerank_chunks(query_str, filtered_chunks)[:k]
 
-        # 4. Format context blocks
-        formatted_context = self.format_context_blocks(filtered_chunks)
+        # 5. Format context blocks
+        formatted_context = self.format_context_blocks(filtered_chunks, query_str)
 
         logger.info("Retrieved %d relevant chunks for query.", len(filtered_chunks))
 

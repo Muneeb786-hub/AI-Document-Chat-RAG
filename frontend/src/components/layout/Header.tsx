@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useSyncExternalStore } from 'react';
 import {
   Sparkles,
   Database,
@@ -39,6 +39,13 @@ const THEMES = [
   { id: 'violet', name: 'Deep Violet', color: 'bg-violet-400', border: 'border-violet-500/40' },
 ];
 
+function subscribeTheme(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('theme-change', callback);
+  return () => { window.removeEventListener('storage', callback); window.removeEventListener('theme-change', callback); };
+}
+function getTheme() { return localStorage.getItem('rag-palette-theme') || 'obsidian'; }
+
 export function Header({
   documentCount,
   selectedCount,
@@ -51,7 +58,7 @@ export function Header({
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isThemeOpen, setIsThemeOpen] = useState(false);
-  const [currentTheme, setCurrentTheme] = useState<string>('obsidian');
+  const currentTheme = useSyncExternalStore(subscribeTheme, getTheme, () => 'obsidian');
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
@@ -66,16 +73,13 @@ export function Header({
     return () => clearInterval(interval);
   }, []);
 
-  // Load and apply theme from localStorage
   useEffect(() => {
-    const savedTheme = localStorage.getItem('rag-palette-theme') || 'obsidian';
-    setCurrentTheme(savedTheme);
-    document.documentElement.setAttribute('data-theme', savedTheme);
-  }, []);
+    document.documentElement.setAttribute('data-theme', currentTheme);
+  }, [currentTheme]);
 
   const handleThemeChange = (themeId: string) => {
-    setCurrentTheme(themeId);
     localStorage.setItem('rag-palette-theme', themeId);
+    window.dispatchEvent(new Event('theme-change'));
     document.documentElement.setAttribute('data-theme', themeId);
     setIsThemeOpen(false);
   };
@@ -97,7 +101,7 @@ export function Header({
   const hasMessages = messages.length > 0;
 
   return (
-    <header className="h-16 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md px-6 flex items-center justify-between z-30 sticky top-0">
+    <header className="min-h-16 flex-wrap gap-2 py-2 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between z-30 sticky top-0">
       {/* Brand & Project Identity */}
       <div className="flex items-center space-x-3">
         <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 via-violet-600 to-cyan-400 p-[1px] shadow-lg shadow-indigo-500/20">
@@ -107,24 +111,24 @@ export function Header({
         </div>
         <div>
           <div className="flex items-center space-x-2">
-            <h1 className="text-base font-bold text-white tracking-tight">AI Document Chat</h1>
+            <h1 className="text-sm sm:text-base font-bold text-white tracking-tight">AI Document Chat</h1>
             <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
               RAG v1.0
             </span>
           </div>
-          <p className="text-xs text-slate-400 flex items-center space-x-1.5">
+          <p className="hidden sm:flex text-xs text-slate-400 items-center space-x-1.5">
             <span>FastAPI & Next.js Engine</span>
             <span>•</span>
             <span className="text-emerald-400 flex items-center">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 animate-pulse" />
-              Grounded & Hardened
+              Document Retrieval
             </span>
           </p>
         </div>
       </div>
 
       {/* Model, DB, Security & System Status Pills */}
-      <div className="hidden lg:flex items-center space-x-2.5">
+      <div className="hidden 2xl:flex items-center space-x-2.5">
         {/* Command Palette Trigger Pill */}
         {onOpenCommandPalette && (
           <button
@@ -143,17 +147,17 @@ export function Header({
         {/* Security Guardrail Pill */}
         <div
           className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-800/50 text-xs text-emerald-400 shadow-sm"
-          title="Active Guardrails: Magic Byte Validation, Rate Limiting, Prompt Injection Defense, PII Masking"
+          title="Workspace requests require an access token"
         >
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="font-medium">OWASP Hardened</span>
+          <span className="font-medium">Token Protected</span>
         </div>
 
         {/* Model Spec */}
         <div className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-300">
           <Cpu className="w-3.5 h-3.5 text-violet-400" />
           <span className="text-slate-400">Model:</span>
-          <span className="font-medium text-slate-200">GPT-4o-mini</span>
+          <span className="font-medium text-slate-200">Server configured</span>
         </div>
 
         {/* Vector DB Spec */}
@@ -194,10 +198,11 @@ export function Header({
       {/* Actions: Palette Theme, Settings, Export, Clear, Source */}
       <div className="flex items-center space-x-2">
         {/* Theme Palette Switcher Dropdown */}
-        <div className="relative" ref={themeMenuRef}>
+        <div className="relative" ref={themeMenuRef} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setIsThemeOpen(false);themeMenuRef.current?.querySelector('button')?.focus();}}}>
           <button
             type="button"
-            onClick={() => setIsThemeOpen((prev) => !prev)}
+            onClick={() => { setIsThemeOpen((prev) => !prev); setIsExportOpen(false); }}
+            aria-label="Switch theme palette" aria-expanded={isThemeOpen} aria-controls="theme-options"
             className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-lg transition-all shadow-sm"
             title="Switch Theme Palette"
           >
@@ -208,7 +213,7 @@ export function Header({
           </button>
 
           {isThemeOpen && (
-            <div className="absolute right-0 mt-2 w-48 rounded-xl bg-slate-900 border border-slate-800 shadow-xl p-1.5 z-50 space-y-1 backdrop-blur-md">
+            <div id="theme-options" className="absolute right-0 mt-2 w-48 rounded-xl bg-slate-900 border border-slate-800 shadow-xl p-1.5 z-50 space-y-1 backdrop-blur-md">
               <div className="px-2.5 py-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                 Theme Palette
               </div>
@@ -239,17 +244,18 @@ export function Header({
             type="button"
             onClick={onOpenSettings}
             className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-lg transition-all shadow-sm"
-            title="Tune RAG Parameters"
+            title="Tune RAG Parameters" aria-label="Settings"
           >
             <Sliders className="w-3.5 h-3.5 text-amber-400" />
-            <span>Settings</span>
+            <span className="hidden md:inline">Settings</span>
           </button>
         )}
 
         {/* Export Dropdown */}
-        <div className="relative" ref={exportMenuRef}>
+        <div className="relative" ref={exportMenuRef} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setIsExportOpen(false);exportMenuRef.current?.querySelector('button')?.focus();}}}>
           <button
-            onClick={() => setIsExportOpen((prev) => !prev)}
+            onClick={() => { setIsExportOpen((prev) => !prev); setIsThemeOpen(false); }}
+            aria-label="Export conversation" aria-expanded={isExportOpen} aria-controls="export-options"
             disabled={!hasMessages}
             className={`flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-all shadow-sm ${
               hasMessages
@@ -259,7 +265,7 @@ export function Header({
             title={hasMessages ? 'Export research report' : 'No messages to export'}
           >
             <Download className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Export</span>
+            <span className="hidden md:inline">Export</span>
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
@@ -304,11 +310,11 @@ export function Header({
         {/* Clear Chat */}
         <button
           onClick={onClearChat}
-          title="Clear Conversation"
+          title="Clear Conversation" aria-label="Clear conversation"
           className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 rounded-lg transition-all shadow-sm"
         >
           <Trash2 className="w-3.5 h-3.5" />
-          <span>Clear</span>
+          <span className="hidden md:inline">Clear</span>
         </button>
 
         {/* GitHub Source Link */}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect } from 'react';
-import { Sparkles, MessageSquare, Zap, BookOpen, Layers, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Sparkles, Zap, BookOpen, ShieldCheck, ArrowRight } from 'lucide-react';
 import { ChatMessage as ChatMessageType, Citation } from '@/types/chat';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
@@ -63,8 +63,10 @@ export function ChatContainer({
     scrollBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isStreaming]);
 
+  const latest = messages[messages.length - 1];
   return (
     <div className="flex-1 flex flex-col h-full bg-slate-950/20 overflow-hidden relative">
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{isStreaming ? 'Response in progress.' : latest?.error ? 'Response failed. Review the error message.' : messages.length > 1 && latest?.role === 'assistant' ? 'Response complete. Review the answer and source references.' : 'Ready for a question.'}</p>
       {/* Top subtle fade gradient */}
       <div className="absolute top-0 left-0 right-0 h-6 bg-gradient-to-b from-[#090d16] to-transparent pointer-events-none z-10 opacity-70" />
 
@@ -85,13 +87,13 @@ export function ChatContainer({
             <div className="text-center space-y-2">
               <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Grounded Knowledge Base Ready</span>
+                <span>Document Workspace Ready</span>
               </div>
               <h3 className="text-base font-bold text-white tracking-tight">
                 Query Document Context
               </h3>
               <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                Synthesized answers adhere strictly to retrieved passages with verifiable page citations.
+                Search your selected documents and inspect the source passages used for answers.
               </p>
             </div>
 

@@ -1,0 +1,34 @@
+# Access-model decision and acceptance criteria
+
+The current supported model remains a single shared workspace with a bearer token. All holders
+can list, read, retrieve, rebuild and delete every workspace document. The UI explicitly says this.
+A shared token is not per-user authentication, role-based authorization or tenant isolation.
+
+Do not attach an identity-provider login to the UI and call this isolated: every data operation must
+first enforce the same server-derived ownership rule, including background recovery and exports.
+The P3 decision is to preserve the tested shared-workspace boundary until the migration below is
+implemented as one reviewed change. No account provider or paid service is required by this design.
+
+Future multi-user acceptance requirements:
+
+- Store stable workspace/user IDs and membership/roles in durable metadata; derive scope from a
+  verified server session, never a request's arbitrary tenant ID or document selection.
+- Authorize list, source/chunk reads, query, stream, comparison, extraction, rebuild and deletion.
+  Unauthorized and unknown IDs must not disclose names or content. Every vector candidate must pass
+  the authorized metadata scope both before query and after retrieval.
+- Namespace source paths, indexes, lifecycle locks and recovery by workspace. Journal ownership
+  cannot change through retry, restart, import, backup or restore. Migrate existing data explicitly
+  to a designated owner; refuse startup on an ambiguous ownership migration.
+- Define reader/editor/admin operations, session expiration, revocation and credential rotation.
+  Keep secrets out of browser persistence, prompts, exports, URLs, public configuration and logs.
+- Add adversarial two-workspace tests for every endpoint, restart/recovery, cross-document citation
+  leakage and concurrent deletion before enabling the feature. A client-side filter is insufficient.
+
+This document is a design decision and test specification, not an implemented tenancy claim.
+
+## Private-corpus implementation update
+
+The later [High-finding remediation](high-findings-remediation.md) implements personal bearer
+credentials and durable private-corpus ownership. The collaboration/reader/editor/SSO design above
+is still a future migration specification, not a feature claim. Review the explicit legacy migration
+and backup instructions before enabling multiple identities.

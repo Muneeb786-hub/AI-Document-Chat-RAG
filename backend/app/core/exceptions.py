@@ -63,3 +63,10 @@ class LLMServiceException(AppException):
             error_code="LLM_SERVICE_ERROR",
             context=context,
         )
+
+
+class DocumentStorageException(AppException):
+    """A durable source or metadata operation could not be completed."""
+
+    def __init__(self, detail: str = "Document storage is unavailable. Please retry."):
+        super().__init__(status_code=503, detail=detail, error_code="DOCUMENT_STORAGE_ERROR")

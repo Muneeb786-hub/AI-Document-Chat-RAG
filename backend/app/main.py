@@ -8,16 +8,25 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.core.exceptions import AppException
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.request_guard import RequestGuardMiddleware
+from app.core.telemetry import RequestTelemetryMiddleware
 from app.api.v1.api import api_router
+from app.core.workspace_lock import WorkspaceLock
+from app.services.document_service import document_service
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan events for startup and shutdown hooks."""
     logger.info("Initializing %s v%s...", settings.PROJECT_NAME, settings.VERSION)
+    settings.validate_runtime()
     settings.ensure_directories()
-    logger.info("Storage directories initialized: %s | %s", settings.UPLOAD_DIRECTORY, settings.CHROMA_PERSIST_DIRECTORY)
-    yield
+    logger.info("Private storage directories initialized.")
+    with WorkspaceLock(settings.CHROMA_PERSIST_DIRECTORY):
+        await document_service.recover()
+        from app.core.identity import prepare_ownership
+        prepare_ownership(document_service.repository)
+        yield
     logger.info("Shutting down %s cleanly.", settings.PROJECT_NAME)
 
 
@@ -26,7 +35,7 @@ def create_application() -> FastAPI:
     application = FastAPI(
         title=settings.PROJECT_NAME,
         version=settings.VERSION,
-        description="Production-grade Full-Stack Retrieval-Augmented Generation (RAG) backend service.",
+        description="Single-workspace document retrieval service with explicit live and demo modes.",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url=f"{settings.API_V1_STR}/openapi.json",
@@ -34,7 +43,10 @@ def create_application() -> FastAPI:
     )
 
     # Attach Enterprise Security Headers Middleware
+    application.add_middleware(RequestGuardMiddleware)
     application.add_middleware(SecurityHeadersMiddleware)
+
+    application.add_middleware(RequestTelemetryMiddleware)
 
     # Configure CORS Middleware
     application.add_middleware(
@@ -43,12 +55,13 @@ def create_application() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
 
     # Custom Exception Handlers
     @application.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
-        logger.error("AppException: %s | Code: %s | Path: %s", exc.detail, exc.error_code, request.url.path)
+        logger.error("Application failure (%s) | Path: %s", type(exc).__name__, getattr(request.scope.get("route"), "path", "unmatched"))
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -62,14 +75,14 @@ def create_application() -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError):
-        logger.warning("Validation Error on %s: %s", request.url.path, exc.errors())
+        logger.warning("Request validation failed on %s", getattr(request.scope.get("route"), "path", "unmatched"))
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={
                 "error": {
                     "code": "VALIDATION_ERROR",
                     "message": "Invalid request payload schema.",
-                    "details": exc.errors(),
+                    "details": [{"loc": list(e["loc"]), "type": e["type"], "msg": e["msg"]} for e in exc.errors()],
                 }
             },
         )
@@ -91,4 +104,6 @@ if __name__ == "__main__":
         host=settings.BACKEND_HOST,
         port=settings.BACKEND_PORT,
         reload=settings.DEBUG,
+        proxy_headers=False,
+        access_log=False,
     )

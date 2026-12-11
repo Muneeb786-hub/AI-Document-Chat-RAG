@@ -1,0 +1,225 @@
+{
+  "version": "multilingual-1.0",
+  "description": "Added synthetic Spanish, French and German regression questions. Author-reviewed in this change, not independent or held-out validation. Baseline fixtures are unchanged.",
+  "documents": [
+    {
+      "id": "norte",
+      "language": "es",
+      "filename": "policies.pdf",
+      "pages": [
+        "Norte conserva las copias de seguridad durante 14 días."
+      ]
+    },
+    {
+      "id": "sur",
+      "language": "es",
+      "filename": "policies.pdf",
+      "pages": [
+        "Sur conserva las copias de seguridad durante 30 días."
+      ]
+    },
+    {
+      "id": "bleu",
+      "language": "fr",
+      "filename": "policies.pdf",
+      "pages": [
+        "Bleu conserve les journaux pendant 21 jours."
+      ]
+    },
+    {
+      "id": "vert",
+      "language": "fr",
+      "filename": "policies.pdf",
+      "pages": [
+        "Vert conserve les journaux pendant 7 jours."
+      ]
+    },
+    {
+      "id": "ost",
+      "language": "de",
+      "filename": "policies.pdf",
+      "pages": [
+        "Ost muss die Wiederherstellung innerhalb von 12 Minuten abschließen."
+      ]
+    },
+    {
+      "id": "west",
+      "language": "de",
+      "filename": "policies.pdf",
+      "pages": [
+        "West muss die Wiederherstellung innerhalb von 5 Minuten abschließen."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "norte-policy",
+      "language": "es",
+      "question": "¿Durante cuántos días conserva Norte las copias de seguridad?",
+      "document_ids": [
+        "norte",
+        "sur"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "Norte conserva las copias de seguridad durante 14 días"
+          ],
+          "evidence": [
+            {
+              "document_id": "norte",
+              "page": 1,
+              "quote": "Norte conserva las copias de seguridad durante 14 días."
+            }
+          ]
+        }
+      ],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "sur-policy",
+      "language": "es",
+      "question": "¿Durante cuántos días conserva Sur las copias de seguridad?",
+      "document_ids": [
+        "norte",
+        "sur"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "Sur conserva las copias de seguridad durante 30 días"
+          ],
+          "evidence": [
+            {
+              "document_id": "sur",
+              "page": 1,
+              "quote": "Sur conserva las copias de seguridad durante 30 días."
+            }
+          ]
+        }
+      ],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "bleu-policy",
+      "language": "fr",
+      "question": "Pendant combien de jours Bleu conserve les journaux ?",
+      "document_ids": [
+        "bleu",
+        "vert"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "Bleu conserve les journaux pendant 21 jours"
+          ],
+          "evidence": [
+            {
+              "document_id": "bleu",
+              "page": 1,
+              "quote": "Bleu conserve les journaux pendant 21 jours."
+            }
+          ]
+        }
+      ],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "vert-policy",
+      "language": "fr",
+      "question": "Pendant combien de jours Vert conserve les journaux ?",
+      "document_ids": [
+        "bleu",
+        "vert"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "Vert conserve les journaux pendant 7 jours"
+          ],
+          "evidence": [
+            {
+              "document_id": "vert",
+              "page": 1,
+              "quote": "Vert conserve les journaux pendant 7 jours."
+            }
+          ]
+        }
+      ],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "ost-policy",
+      "language": "de",
+      "question": "Innerhalb wie vieler Minuten muss Ost die Wiederherstellung abschließen?",
+      "document_ids": [
+        "ost",
+        "west"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "Ost muss die Wiederherstellung innerhalb von 12 Minuten abschließen"
+          ],
+          "evidence": [
+            {
+              "document_id": "ost",
+              "page": 1,
+              "quote": "Ost muss die Wiederherstellung innerhalb von 12 Minuten abschließen."
+            }
+          ]
+        }
+      ],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "west-policy",
+      "language": "de",
+      "question": "Innerhalb wie vieler Minuten muss West die Wiederherstellung abschließen?",
+      "document_ids": [
+        "ost",
+        "west"
+      ],
+      "claims": [
+        {
+          "answers": [
+            "West muss die Wiederherstellung innerhalb von 5 Minuten abschließen"
+          ],
+          "evidence": [
+            {
+              "document_id": "west",
+              "page": 1,
+              "quote": "West muss die Wiederherstellung innerhalb von 5 Minuten abschließen."
+            }
+          ]
+        }
+      ],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "spanish-missing",
+      "question": "¿Cuál es el presupuesto anual de Norte?",
+      "document_ids": [
+        "norte"
+      ],
+      "claims": [],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "french-excluded",
+      "question": "Pendant combien de jours Bleu conserve les journaux ?",
+      "document_ids": [
+        "vert"
+      ],
+      "claims": [],
+      "split": "regression-expansion"
+    },
+    {
+      "id": "german-empty",
+      "question": "Wie hoch sind die Kosten von Ost?",
+      "document_ids": [],
+      "claims": [],
+      "split": "regression-expansion"
+    }
+  ]
+}

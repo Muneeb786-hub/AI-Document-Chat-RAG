@@ -7,6 +7,7 @@ export interface DocumentChunk {
   char_start?: number;
   char_end?: number;
   similarity_score?: number;
+  chunking_version?: string;
 }
 
 export interface DocumentItem {
@@ -17,7 +18,11 @@ export interface DocumentItem {
   page_count: number;
   chunk_count: number;
   created_at: string;
-  status: 'processing' | 'ready' | 'error';
+  status: 'processing' | 'ready' | 'error' | 'deleting' | 'deleted';
+  searchable?: boolean;
+  can_retry?: boolean;
+  content_sha256?: string;
+  index_id?: string;
   error_message?: string;
   summary?: string;
 }

@@ -4,6 +4,7 @@ import fitz
 from httpx import AsyncClient, ASGITransport
 
 from app.main import app
+from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
 from app.services.vector_store import vector_store
 
@@ -43,7 +44,7 @@ async def test_multi_document_corpus_and_lifecycle():
     )
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=AUTH_HEADERS) as client:
         # 1. Ingest Document A
         files_a = {"file": ("quantum_physics.pdf", io.BytesIO(doc_a_bytes), "application/pdf")}
         res_a = await client.post(f"{settings.API_V1_STR}/documents/upload", files=files_a)
@@ -108,7 +109,7 @@ async def test_multi_document_corpus_and_lifecycle():
 async def test_sample_document_and_comparison_endpoints():
     """Verify loading demo technical document and running cross-document comparison."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=AUTH_HEADERS) as client:
         # 1. Load Sample Document
         sample_res = await client.post(f"{settings.API_V1_STR}/documents/sample")
         assert sample_res.status_code == 201
@@ -139,7 +140,9 @@ async def test_sample_document_and_comparison_endpoints():
         assert comp_res.status_code == 200
         comp_data = comp_res.json()
         assert "summary" in comp_data
-        assert len(comp_data["comparison_matrix"]) > 0
+        assert set(comp_data["comparison_matrix"][0]["document_details"]) == {doc_1_id,doc_2_id}
+        assert comp_data["matrix_sources"]
+        assert "Demo mode" in comp_data["summary"]
         assert len(comp_data["documents_analyzed"]) == 2
 
         # 4. Clean up

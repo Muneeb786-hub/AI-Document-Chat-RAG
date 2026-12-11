@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { UploadCloud, FileUp, AlertCircle, CheckCircle2, Loader2, Sparkles, BookOpen } from 'lucide-react';
-import { formatBytes } from '@/lib/utils';
+import { UploadCloud, AlertCircle, Loader2, Sparkles } from 'lucide-react';
 
 interface DocumentUploadProps {
   onUpload: (file: File) => Promise<void>;
@@ -30,8 +29,8 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
 
     try {
       await onUpload(file);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to process PDF.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to process PDF.');
     }
   };
 
@@ -55,8 +54,8 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
     setIsLoadingSample(true);
     try {
       await onLoadSample();
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to load sample.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to load sample.');
     } finally {
       setIsLoadingSample(false);
     }
@@ -64,8 +63,18 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
 
   return (
     <div className="space-y-3">
+      <p className="text-xs text-slate-400">Searchable text PDFs only. Scanned images require local OCR first; this app does not run OCR.</p>
       {/* Drag & Drop Zone */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Upload PDF"
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragOver(true);
@@ -125,7 +134,7 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
 
       {/* Error Alert */}
       {errorMessage && (
-        <div className="flex items-center space-x-2 p-2.5 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-xs">
+        <div role="alert" className="flex items-center space-x-2 p-2.5 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-xs">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span className="truncate">{errorMessage}</span>
         </div>
@@ -149,15 +158,11 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
               <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
                 <div
                   className="bg-gradient-to-r from-indigo-500 to-cyan-400 h-full transition-all duration-300 rounded-full"
-                  style={{ width: `${file.progress}%` }}
+                  style={{ width: "100%" }}
                 />
               </div>
               <p className="text-[10px] text-slate-500">
-                {file.progress < 40
-                  ? 'Parsing PDF pages (PyMuPDF)...'
-                  : file.progress < 80
-                  ? 'Generating embeddings & indexing (ChromaDB)...'
-                  : 'Finalizing corpus registration...'}
+                Uploading and indexing…
               </p>
             </div>
           ))}

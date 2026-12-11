@@ -4,10 +4,15 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: rag_backend
     restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
     ports:
-      - "8008:8000"
+      - "127.0.0.1:8008:8000"
     environment:
       - PROJECT_NAME=AI Document Chat (RAG)
       - ENVIRONMENT=production
@@ -15,19 +20,25 @@ services:
       - API_V1_STR=/api/v1
       - BACKEND_HOST=0.0.0.0
       - BACKEND_PORT=8000
+      - APP_MODE=${APP_MODE:-live}
+      - WORKSPACE_ACCESS_TOKEN=${WORKSPACE_ACCESS_TOKEN:?Set WORKSPACE_ACCESS_TOKEN before starting}
+      - USER_CREDENTIALS=${USER_CREDENTIALS:-}
+      - LEGACY_OWNER_ID=${LEGACY_OWNER_ID:-}
+      - ALLOW_EXTERNAL_AI=${ALLOW_EXTERNAL_AI:-false}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
+      - ANONYMIZED_TELEMETRY=False
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
       - CHROMA_PERSIST_DIRECTORY=/app/data/chroma_db
       - UPLOAD_DIRECTORY=/app/data/uploads
       - MAX_FILE_SIZE_MB=25
-      - BACKEND_CORS_ORIGINS=["http://localhost:3000","http://localhost:3001","http://localhost:3002","http://localhost:8008","http://127.0.0.1:3002"]
+      - BACKEND_CORS_ORIGINS=${BACKEND_CORS_ORIGINS:-["http://localhost:3002"]}
     volumes:
       - chroma_data:/app/data/chroma_db
       - uploads_data:/app/data/uploads
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/ready')"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -35,19 +46,24 @@ services:
     networks:
       - rag_network
 
-  # Next.js 14 Frontend Application
+  # Next.js Frontend Application
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=http://localhost:8008
-    container_name: rag_frontend
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8008}
     restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
     ports:
-      - "3002:3002"
+      - "127.0.0.1:3002:3002"
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8008
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8008}
       - PORT=3002
     depends_on:
       backend:

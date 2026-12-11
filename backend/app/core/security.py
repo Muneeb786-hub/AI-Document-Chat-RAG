@@ -20,9 +20,14 @@ DANGEROUS_PDF_TOKENS = [
 
 # Sensitive PII and API Secret patterns for outbound redaction
 PII_PATTERNS = [
+    (r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", "[REDACTED_PRIVATE_KEY]"),
+    (r"\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})", "[REDACTED_ACCESS_TOKEN]"),
+    (r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]"),
+    (r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^\s/@:]+:[^\s/@]+@", "[REDACTED_DATABASE_CREDENTIAL]@"),
+    (r"\b(?:api[_-]?key|password|client[_-]?secret)\s*[:=]\s*[^\s,;]{8,}", "[REDACTED_SECRET]"),
     # API Keys (OpenAI, AWS, Generic Bearer tokens)
     (r"sk-[a-zA-Z0-9]{20,}", "[REDACTED_API_KEY]"),
-    (r"AKIA[0-9A-Z]{16}", "[REDACTED_AWS_KEY]"),
+    (r"(?:AKIA|ASIA)[0-9A-Z]{16}", "[REDACTED_AWS_KEY]"),
     (r"bearer\s+[a-zA-Z0-9_\-\.]{30,}", "[REDACTED_BEARER_TOKEN]"),
     # Credit Card Numbers (13-16 digits with hyphens/spaces)
     (r"\b(?:\d{4}[-\s]?){3}\d{4}\b", "[REDACTED_CREDIT_CARD]"),
@@ -43,6 +48,9 @@ def sanitize_filename(filename: str) -> str:
     sanitized = re.sub(r"[^a-zA-Z0-9_.-]", "_", base_name)
     if not sanitized or sanitized.replace(".", "") == "":
         return "document.pdf"
+    if len(sanitized) > 180:
+        suffix = Path(sanitized).suffix[:16]
+        sanitized = sanitized[:180 - len(suffix)] + suffix
     return sanitized
 
 
@@ -63,12 +71,16 @@ def validate_pdf_compression_ratio(content: bytes, max_uncompressed_bytes: int =
     for stream_data in matches:
         if len(stream_data) > 0:
             try:
-                # Attempt zlib decompression on stream
-                decompressed = zlib.decompress(stream_data)
-                total_uncompressed += len(decompressed)
-                if total_uncompressed > max_uncompressed_bytes:
-                    logger.warning("Security alert: Blocked decompression bomb with expanded size > %d bytes", total_uncompressed)
-                    raise InvalidFileException("Security validation failed: Document payload exceeds safe uncompressed memory boundaries.")
+                # Limit allocation while decompressing, not after full expansion.
+                decoder = zlib.decompressobj()
+                pending = stream_data
+                while pending:
+                    remaining = max_uncompressed_bytes - total_uncompressed
+                    expanded = decoder.decompress(pending, remaining + 1)
+                    total_uncompressed += len(expanded)
+                    if total_uncompressed > max_uncompressed_bytes:
+                        raise InvalidFileException("Security validation failed: Document payload exceeds safe uncompressed memory boundaries.")
+                    pending = decoder.unconsumed_tail
             except zlib.error:
                 # Not a standard zlib stream, continue scan
                 continue
@@ -121,7 +133,8 @@ def redact_sensitive_pii(text: str) -> str:
     """
     Scan and redact sensitive personally identifiable information (PII) and secret keys.
     """
-    sanitized_text = text
+    sanitized_text = unicodedata.normalize("NFKC", text)
+    sanitized_text = re.sub(r"[\u200B-\u200F\u202A-\u202E\uFEFF]", "", sanitized_text)
     for pattern, replacement in PII_PATTERNS:
-        sanitized_text = re.sub(pattern, replacement, sanitized_text, flags=re.IGNORECASE)
+        sanitized_text = re.sub(pattern, replacement, sanitized_text, flags=re.IGNORECASE | re.DOTALL)
     return sanitized_text

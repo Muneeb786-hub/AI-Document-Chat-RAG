@@ -1,4 +1,7 @@
 import chromadb
+from chromadb.errors import NotFoundError
+import hashlib
+import math
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
@@ -6,6 +9,7 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.core.exceptions import VectorStoreException
 from app.models.schemas import DocumentChunk
+from app.services.chunking_service import CHUNKING_VERSION
 
 
 class ChromaVectorStore:
@@ -17,26 +21,37 @@ class ChromaVectorStore:
     COLLECTION_NAME = "document_chunks"
 
     def __init__(self):
+        # Quarantine legacy collections that may contain silent fallback vectors.
+        identity = "demo-lexical-v1" if settings.APP_MODE == "demo" else f"openai:{settings.EMBEDDING_MODEL}"
+        if settings.APP_MODE == "live":
+            from app.core.data_policy import POLICY_VERSION
+            identity += ":" + POLICY_VERSION
+        identity += f":{settings.EMBEDDING_DIMENSION}:{CHUNKING_VERSION}:{settings.CHUNK_SIZE}:{settings.CHUNK_OVERLAP}"
+        self.COLLECTION_NAME = "document_chunks_" + hashlib.sha256(identity.encode()).hexdigest()[:16]
         persist_dir = Path(settings.CHROMA_PERSIST_DIRECTORY)
-        persist_dir.mkdir(parents=True, exist_ok=True)
+        from app.core.storage_privacy import private_directory
+        private_directory(persist_dir)
 
         try:
             # Initialize persistent local ChromaDB client
-            self.client = chromadb.PersistentClient(path=str(persist_dir))
+            from chromadb.config import Settings as ChromaSettings
+            self.client = chromadb.PersistentClient(path=str(persist_dir), settings=ChromaSettings(
+                chroma_api_impl='chromadb.api.rust.RustBindingsAPI', anonymized_telemetry=False))
+            if type(self.client._server).__module__ != 'chromadb.api.rust':
+                raise RuntimeError('Only embedded Rust vector storage is supported.')
             # Create or get collection with cosine similarity space
             self.collection = self.client.get_or_create_collection(
-                name=self.COLLECTION_NAME,
+                name=self.COLLECTION_NAME, embedding_function=None,
                 metadata={"hnsw:space": "cosine"},
             )
             logger.info(
-                "ChromaDB persistent vector store initialized at '%s' (Collection: '%s', Current items: %d)",
-                persist_dir,
+                "ChromaDB persistent vector store initialized (Collection: '%s', Current items: %d)",
                 self.COLLECTION_NAME,
                 self.collection.count(),
             )
         except Exception as exc:
-            logger.error("Failed to initialize ChromaDB client: %s", str(exc))
-            raise VectorStoreException(f"Vector store initialization failed: {str(exc)}")
+            logger.error("ChromaDB initialization failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Vector store initialization failed.") from exc
 
     def add_chunks(self, chunks: List[DocumentChunk], embeddings: List[List[float]]) -> None:
         """
@@ -58,6 +73,7 @@ class ChromaVectorStore:
                 "page_number": chunk.page_number,
                 "char_start": chunk.char_start,
                 "char_end": chunk.char_end,
+                "chunking_version": chunk.chunking_version or "legacy",
             }
             for chunk in chunks
         ]
@@ -70,10 +86,42 @@ class ChromaVectorStore:
                 embeddings=embeddings,
                 metadatas=metadatas,
             )
-            logger.info("Indexed %d chunks in ChromaDB for document '%s'", len(chunks), chunks[0].doc_name)
+            logger.info("Indexed %d chunks in ChromaDB.", len(chunks))
         except Exception as exc:
-            logger.error("Failed to upsert chunks into ChromaDB: %s", str(exc))
-            raise VectorStoreException(f"Vector store indexing failed: {str(exc)}")
+            logger.error("Vector indexing failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Vector store indexing failed.") from exc
+
+    def _exact_small_scope(self, query_embedding, where_clause, top_k):
+        """Bounded exact cosine avoids ANN misses/pending-index gaps in small scopes.
+
+        Fetch at most cap+1 rows, never an unbounded corpus scan. Larger scopes
+        keep the existing approximate query path and its bounded candidates.
+        """
+        cap = settings.EXACT_SEARCH_MAX_CHUNKS
+        if cap == 0:
+            return None
+        rows = self.collection.get(where=where_clause, limit=cap+1,
+                                   include=['documents','metadatas','embeddings'])
+        if len(rows['ids']) > cap:
+            return None
+        if not rows['ids']:
+            return {'ids':[[]], 'documents':[[]], 'metadatas':[[]], 'distances':[[]]}
+        import numpy as np
+        vectors=np.asarray(rows['embeddings'],dtype=float)
+        query=np.asarray(query_embedding,dtype=float)
+        if (query.ndim != 1 or vectors.shape != (len(rows['ids']),len(query))
+                or not np.isfinite(vectors).all() or not np.isfinite(query).all()):
+            raise ValueError('Invalid exact-search embeddings')
+        norms=np.linalg.norm(vectors,axis=1)
+        query_norm=np.linalg.norm(query)
+        if query_norm == 0 or (norms == 0).any():
+            raise ValueError('Invalid zero embeddings')
+        distances=1-np.clip((vectors @ query)/(norms*query_norm),-1,1)
+        positions=sorted(range(len(rows['ids'])),key=lambda i:(distances[i],rows['ids'][i]))[:top_k]
+        return {'ids':[[rows['ids'][i] for i in positions]],
+                'documents':[[rows['documents'][i] for i in positions]],
+                'metadatas':[[rows['metadatas'][i] for i in positions]],
+                'distances':[[float(distances[i]) for i in positions]]}
 
     def query_similar_chunks(
         self,
@@ -92,6 +140,8 @@ class ChromaVectorStore:
         Returns:
             List of DocumentChunk instances ordered by similarity score.
         """
+        if doc_ids == []:
+            return []
         if self.collection.count() == 0:
             logger.info("ChromaDB collection is empty. Returning 0 chunks.")
             return []
@@ -103,12 +153,14 @@ class ChromaVectorStore:
             where_clause = {"doc_id": {"$in": doc_ids}}
 
         try:
-            results = self.collection.query(
-                query_embeddings=[query_embedding],
-                n_results=min(top_k, self.collection.count()),
-                where=where_clause,
-                include=["documents", "metadatas", "distances"],
-            )
+            results = self._exact_small_scope(query_embedding, where_clause, top_k)
+            if results is None:
+                results = self.collection.query(
+                    query_embeddings=[query_embedding],
+                    n_results=min(top_k, self.collection.count()),
+                    where=where_clause,
+                    include=["documents", "metadatas", "distances"],
+                )
 
             retrieved_chunks: List[DocumentChunk] = []
 
@@ -120,9 +172,13 @@ class ChromaVectorStore:
 
                 for idx in range(len(ids)):
                     meta = metas[idx]
-                    # Cosine distance in ChromaDB is in [0, 2], similarity score = 1 - (distance / 2)
-                    distance = distances[idx] if distances else 0.0
-                    similarity_score = max(0.0, min(1.0, 1.0 - (distance / 2.0)))
+                    # Use actual cosine similarity; negative similarity is not relevant.
+                    if distances is None or len(distances) != len(ids):
+                        raise ValueError("Vector distances are missing")
+                    distance = float(distances[idx])
+                    if not math.isfinite(distance) or not -1e-6 <= distance <= 2.0 + 1e-6:
+                        raise ValueError("Vector distance is invalid")
+                    similarity_score = max(0.0, min(1.0, 1.0 - distance))
 
                     chunk = DocumentChunk(
                         chunk_id=ids[idx],
@@ -133,6 +189,7 @@ class ChromaVectorStore:
                         content=docs[idx],
                         char_start=meta.get("char_start", 0),
                         char_end=meta.get("char_end", 0),
+                        chunking_version=meta.get("chunking_version"),
                         similarity_score=round(similarity_score, 4),
                     )
                     retrieved_chunks.append(chunk)
@@ -140,13 +197,14 @@ class ChromaVectorStore:
             return retrieved_chunks
 
         except Exception as exc:
-            logger.error("ChromaDB query failed: %s", str(exc))
-            raise VectorStoreException(f"Vector search query failed: {str(exc)}")
+            logger.error("Vector query failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Vector search failed.") from exc
 
-    def get_chunks_by_document(self, doc_id: str) -> List[DocumentChunk]:
+    def get_chunks_by_document(self, doc_id: str, collection_name: Optional[str] = None) -> List[DocumentChunk]:
         """Fetch all chunks belonging to a specific document ID."""
         try:
-            results = self.collection.get(
+            collection = self._collection(collection_name)
+            results = collection.get(
                 where={"doc_id": doc_id},
                 include=["documents", "metadatas"],
             )
@@ -164,22 +222,52 @@ class ChromaVectorStore:
                             content=results["documents"][idx],
                             char_start=meta.get("char_start", 0),
                             char_end=meta.get("char_end", 0),
+                        chunking_version=meta.get("chunking_version"),
                         )
                     )
             # Sort by chunk_index
             return sorted(chunks, key=lambda x: x.chunk_index)
 
         except Exception as exc:
-            logger.error("Failed to fetch chunks for doc_id '%s': %s", doc_id, str(exc))
-            return []
+            logger.error("Vector read failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Unable to read document chunks.") from exc
 
-    def delete_chunks_by_document(self, doc_id: str) -> None:
+    def delete_chunks_by_document(self, doc_id: str, collection_name: Optional[str] = None) -> None:
         """Purge all vector entries belonging to a specific document from ChromaDB."""
         try:
-            self.collection.delete(where={"doc_id": doc_id})
+            collection = self._collection(collection_name)
+            collection.delete(where={"doc_id": doc_id})
+            if self.count_document_chunks(doc_id, collection_name):
+                raise RuntimeError("Vector deletion verification failed")
             logger.info("Purged vector embeddings from ChromaDB for doc_id '%s'", doc_id)
+        except NotFoundError:
+            return  # An absent versioned collection has no vectors to delete.
         except Exception as exc:
-            logger.warning("Could not delete vectors for doc_id '%s': %s", doc_id, str(exc))
+            logger.error("Vector deletion failed (%s).", type(exc).__name__)
+            raise VectorStoreException("Unable to delete document vectors. Please retry.") from exc
+
+
+    def _collection(self, name: Optional[str] = None):
+        return self.collection if name is None or name == self.COLLECTION_NAME else self.client.get_collection(name)
+
+    def count_document_chunks(self, doc_id: str, collection_name: Optional[str] = None) -> int:
+        try:
+            return len(self._collection(collection_name).get(where={"doc_id": doc_id}, include=[])["ids"])
+        except NotFoundError:
+            return 0
+        except Exception as exc:
+            raise VectorStoreException("Unable to verify document vectors.") from exc
+
+    def document_ids(self) -> set[str]:
+        """Enumerate only the current versioned collection for P0 metadata recovery."""
+        ids = set()
+        offset = 0
+        while True:
+            result = self.collection.get(limit=500, offset=offset, include=["metadatas"])
+            ids.update(meta["doc_id"] for meta in result["metadatas"])
+            if len(result["ids"]) < 500:
+                return ids
+            offset += 500
 
 
 vector_store = ChromaVectorStore()

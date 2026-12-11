@@ -3,6 +3,7 @@ import pytest
 import fitz
 from httpx import AsyncClient, ASGITransport
 from app.main import app
+from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
 from app.services.pdf_service import pdf_service
 
@@ -42,7 +43,7 @@ async def test_upload_pdf_endpoint():
     pdf_data = create_test_pdf_bytes(num_pages=2)
     transport = ASGITransport(app=app)
 
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=AUTH_HEADERS) as client:
         files = {"file": ("test_research.pdf", io.BytesIO(pdf_data), "application/pdf")}
         response = await client.post(f"{settings.API_V1_STR}/documents/upload", files=files)
 

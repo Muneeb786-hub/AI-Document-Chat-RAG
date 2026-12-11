@@ -1,5 +1,15 @@
 import logging
 import sys
+from contextvars import ContextVar
+
+request_id_context = ContextVar("request_id", default="-")
+
+
+class CorrelationFilter(logging.Filter):
+    def filter(self, record):
+        record.request_id = request_id_context.get()
+        return True
+
 from typing import Any, Dict
 
 
@@ -9,7 +19,7 @@ def setup_logging(debug: bool = False) -> logging.Logger:
 
     # Define custom formatter format
     log_format = (
-        "[%(asctime)s] [%(levelname)s] [%(name)s:%(lineno)d] - %(message)s"
+        "[%(asctime)s] [%(levelname)s] [%(name)s:%(lineno)d] [request=%(request_id)s] - %(message)s"
     )
 
     formatter = logging.Formatter(fmt=log_format, datefmt="%Y-%m-%d %H:%M:%S")
@@ -17,6 +27,7 @@ def setup_logging(debug: bool = False) -> logging.Logger:
     # Console Handler
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setFormatter(formatter)
+    console_handler.addFilter(CorrelationFilter())
     console_handler.setLevel(log_level)
 
     # Root Logger

@@ -4,8 +4,10 @@ import fitz
 from httpx import AsyncClient, ASGITransport
 
 from app.main import app
+from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
-from app.models.schemas import PageExtract
+from app.models.schemas import PageExtract, DocumentItem
+from app.services.document_repository import document_repository
 from app.services.chunking_service import chunking_service
 from app.services.embedding_service import embedding_service
 from app.services.vector_store import vector_store
@@ -45,6 +47,9 @@ async def test_retrieval_service_direct():
     chunks = chunking_service.chunk_extracted_pages(doc_id, doc_name, pages)
     embeddings = await embedding_service.embed_texts([c.content for c in chunks])
     vector_store.add_chunks(chunks, embeddings)
+    document_repository.create(DocumentItem(id=doc_id, filename=doc_name, original_filename=doc_name,
+                                           file_size_bytes=0, page_count=2, chunk_count=len(chunks), status='ready'),
+                               vector_store.COLLECTION_NAME, cleanup_pending=False)
 
     # Query for attention
     results, context = await retrieval_service.retrieve_relevant_chunks(
@@ -68,7 +73,7 @@ async def test_query_documents_api_endpoint():
     pdf_bytes = create_pdf_bytes(pdf_text)
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=AUTH_HEADERS) as client:
         # 1. Upload
         files = {"file": ("vector_guide.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
         upload_res = await client.post(f"{settings.API_V1_STR}/documents/upload", files=files)

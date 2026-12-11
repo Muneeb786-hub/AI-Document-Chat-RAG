@@ -1,0 +1,162 @@
+name: Test and build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/constraints.txt
+      - run: pip install -r backend/requirements.txt
+      - run: python -m pip check
+      - run: python -m operations.dependencies
+        working-directory: backend
+      - name: Audit pinned Python dependencies
+        run: |
+          python -m venv /tmp/pip-audit-env
+          /tmp/pip-audit-env/bin/pip install pip-audit==2.10.1
+          mkdir -p /tmp/security-reports
+          audit_status=0
+          /tmp/pip-audit-env/bin/pip-audit --disable-pip --no-deps -r backend/constraints.txt -f json -o /tmp/security-reports/python.json || audit_status=$?
+          if [ "$audit_status" -gt 1 ]; then exit "$audit_status"; fi
+          cd backend
+          python -m operations.vulnerability_gate python --report /tmp/security-reports/python.json --exceptions ../security/advisory-exceptions.json --output /tmp/security-reports/python-review.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-advisory-report
+          path: /tmp/security-reports
+          retention-days: 7
+          if-no-files-found: ignore
+      - run: python -m pytest -q backend/tests
+      - run: python -m operations.release --root .. --output /tmp/release-manifest.json && python -m operations.release --root .. --verify /tmp/release-manifest.json
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest
+          path: /tmp/release-manifest.json
+          retention-days: 7
+      - run: python -m evaluation.run --output /tmp/retrieval-report.json
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrieval-evaluation
+          path: /tmp/retrieval-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - run: python -m evaluation.run --dataset multilingual --output /tmp/multilingual-report.json
+        working-directory: backend
+      - run: python -m operations.load_check --output /tmp/load-report.json
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supplemental-evaluation-and-load
+          path: |
+            /tmp/multilingual-report.json
+            /tmp/load-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: npm test && npm run lint && npm run build
+        working-directory: frontend
+  containers:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_MODE: demo
+      WORKSPACE_ACCESS_TOKEN: ci-disposable-workspace-token-xxxxxxxxxxxxxxxxxxxxxxxx
+      OPENAI_API_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt
+      - run: python -m pip check
+      - run: docker compose config --quiet
+      - run: docker compose build --pull
+      - run: docker compose up -d --wait --wait-timeout 180
+      - run: docker compose exec -T backend python -c "import os; assert os.getuid() != 0"
+      - run: docker compose exec -T frontend node -e "if(process.getuid() === 0) process.exit(1)"
+      - name: Verify runtime installers are absent
+        run: |
+          docker compose exec -T backend python -c "import importlib.util; assert importlib.util.find_spec('pip') is None; assert importlib.util.find_spec('ensurepip') is None"
+          docker compose exec -T frontend node -e "const fs=require('fs'); if(fs.existsSync('/usr/local/lib/node_modules/npm') || fs.existsSync('/usr/local/bin/npx')) process.exit(1)"
+      - run: python scripts/deployment_smoke.py seed /tmp/smoke.json
+      - run: docker compose restart backend && docker compose up -d --wait --wait-timeout 180
+      - run: python scripts/deployment_smoke.py verify /tmp/smoke.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
+      - run: python scripts/private_smoke.py
+      - name: Scan built images and generate SBOMs
+        run: python scripts/scan_images.py --output /tmp/image-security
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-sboms-and-advisories
+          path: /tmp/image-security
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always()
+        run: docker compose down --volumes
+
+  provenance:
+    needs: [tests, containers]
+    if: github.event_name == 'push' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+          path: verified-release
+      - name: Attest verified release manifest
+        id: attest
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+        with:
+          subject-path: verified-release/release-manifest.json
+      - name: Verify repository and workflow identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify verified-release/release-manifest.json --repo "${{ github.repository }}" --signer-workflow "${{ github.repository }}/.github/workflows/ci.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-attestation
+          path: ${{ steps.attest.outputs.bundle-path }}
+          retention-days: 7

@@ -2,13 +2,10 @@
 
 import React from 'react';
 import {
-  Layers,
   HardDrive,
   PanelLeftClose,
   PanelLeftOpen,
-  UploadCloud,
   Sparkles,
-  FileText,
 } from 'lucide-react';
 import { DocumentItem } from '@/types/document';
 import { DocumentUpload } from '../documents/DocumentUpload';
@@ -28,6 +25,7 @@ interface SidebarProps {
   onClearAll: () => void;
   onSelectPreview: (doc: DocumentItem) => void;
   onDelete: (id: string) => Promise<void>;
+  onRetry: (id: string) => Promise<void>;
   onCompareSelected?: () => void;
 }
 
@@ -45,11 +43,12 @@ export function Sidebar({
   onClearAll,
   onSelectPreview,
   onDelete,
+  onRetry,
   onCompareSelected,
 }: SidebarProps) {
   if (!isOpen) {
     return (
-      <aside className="w-14 border-r border-slate-800/80 bg-slate-950/80 flex flex-col items-center py-4 space-y-4 shrink-0 h-[calc(100vh-4rem)] transition-all duration-300">
+      <aside className="w-14 border-r border-slate-800/80 bg-slate-950/80 flex flex-col items-center py-4 space-y-4 shrink-0 h-full transition-all duration-300">
         <button
           onClick={onToggleOpen}
           className="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors shadow-sm"
@@ -61,6 +60,7 @@ export function Sidebar({
         <div className="w-8 h-[1px] bg-slate-800" />
 
         <button
+          disabled={!onLoadSample}
           onClick={onLoadSample}
           className="p-2 rounded-xl bg-indigo-950/40 hover:bg-indigo-900/60 border border-indigo-500/30 text-indigo-400 transition-colors shadow-sm"
           title="Load Sample Document"
@@ -81,7 +81,7 @@ export function Sidebar({
   }
 
   return (
-    <aside className="w-80 md:w-88 border-r border-slate-800/80 bg-slate-950/70 flex flex-col h-[calc(100vh-4rem)] p-4 space-y-4 shrink-0 overflow-hidden transition-all duration-300">
+    <aside className="absolute inset-y-0 left-0 z-30 lg:static w-80 max-w-[90vw] md:w-88 border-r border-slate-800/80 bg-slate-950 flex flex-col h-full p-4 space-y-4 shrink-0 overflow-hidden transition-all duration-300">
       {/* Upload Zone & Collapse Header */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -115,6 +115,7 @@ export function Sidebar({
           onClearAll={onClearAll}
           onSelectPreview={onSelectPreview}
           onDelete={onDelete}
+          onRetry={onRetry}
           onCompareSelected={onCompareSelected}
         />
       </div>
@@ -126,7 +127,7 @@ export function Sidebar({
             <HardDrive className="w-3.5 h-3.5 text-cyan-400" />
             <span>Local Vector Store</span>
           </span>
-          <span className="text-[10px] text-emerald-400 font-mono">Encrypted</span>
+          <span className="text-[10px] text-slate-400 font-mono">Local disk</span>
         </div>
         <p className="text-[10px] text-slate-500">
           ChromaDB indexing embeddings locally with metadata preservation.

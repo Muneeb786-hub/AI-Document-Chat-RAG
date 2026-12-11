@@ -9,9 +9,7 @@ import {
   Trash2,
   Sliders,
   FileText,
-  ArrowRight,
   CornerDownLeft,
-  X,
 } from 'lucide-react';
 import { DocumentItem } from '@/types/document';
 
@@ -20,7 +18,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   documents: DocumentItem[];
   onSelectDocument: (doc: DocumentItem) => void;
-  onLoadSample: () => void;
+  onLoadSample?: () => void;
   onCompareSelected: () => void;
   onOpenSettings: () => void;
   onClearChat: () => void;
@@ -46,9 +44,8 @@ export function CommandPalette({
 
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-      setQuery('');
-      setSelectedIndex(0);
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -60,7 +57,7 @@ export function CommandPalette({
       icon: Sparkles,
       color: 'text-indigo-400',
       action: () => {
-        onLoadSample();
+        onLoadSample?.();
         onClose();
       },
     },
@@ -125,7 +122,7 @@ export function CommandPalette({
     (doc.original_filename || doc.filename).toLowerCase().includes(query.toLowerCase())
   );
 
-  const filteredActions = actions.filter((act) =>
+  const filteredActions = actions.filter(act => act.id !== 'load-sample' || !!onLoadSample).filter((act) =>
     act.title.toLowerCase().includes(query.toLowerCase()) ||
     act.subtitle.toLowerCase().includes(query.toLowerCase())
   );

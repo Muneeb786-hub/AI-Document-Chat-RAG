@@ -2,7 +2,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Send,
   Square,
   Sparkles,
   AlertCircle,
@@ -26,6 +25,22 @@ const PROMPT_SUGGESTIONS = [
   'What are the primary conclusions stated in the document?',
 ];
 
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionInstance;
+  webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+};
+
 export function ChatInput({
   onSendMessage,
   onStopStreaming,
@@ -35,7 +50,7 @@ export function ChatInput({
   const [input, setInput] = useState('');
   const [isListening, setIsListening] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
   // Auto resize textarea
   useEffect(() => {
@@ -48,16 +63,16 @@ export function ChatInput({
   // Initialize Web Speech API
   useEffect(() => {
     const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
     if (SpeechRecognition) {
       const recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = true;
       recognition.lang = 'en-US';
 
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event) => {
         const transcript = Array.from(event.results)
-          .map((result: any) => result[0].transcript)
+          .map((result) => result[0].transcript)
           .join('');
         setInput((prev) => `${prev} ${transcript}`.trim());
       };
@@ -71,6 +86,7 @@ export function ChatInput({
       };
 
       recognitionRef.current = recognition;
+      return () => { recognition.onend = null; recognition.onerror = null; recognition.onresult = null; recognition.abort(); };
     }
   }, []);
 
@@ -83,7 +99,7 @@ export function ChatInput({
       try {
         recognitionRef.current.start();
         setIsListening(true);
-      } catch (err) {
+      } catch {
         setIsListening(false);
       }
     }
@@ -215,7 +231,7 @@ export function ChatInput({
         <div className="flex items-center space-x-2">
           <span className="flex items-center space-x-1">
             <Sparkles className="w-3 h-3 text-indigo-400" />
-            <span>Strict grounding via ChromaDB</span>
+            <span>Document retrieval</span>
           </span>
           {selectedDocCount > 0 && (
             <>
