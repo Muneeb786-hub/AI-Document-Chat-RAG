@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing %s v%s...", settings.PROJECT_NAME, settings.VERSION)
     settings.validate_runtime()
     settings.ensure_directories()
-    logger.info("Storage directories initialized: %s | %s", settings.UPLOAD_DIRECTORY, settings.CHROMA_PERSIST_DIRECTORY)
+    logger.info("Private storage directories initialized.")
     with WorkspaceLock(settings.CHROMA_PERSIST_DIRECTORY):
         await document_service.recover()
         from app.core.identity import prepare_ownership
@@ -61,7 +61,7 @@ def create_application() -> FastAPI:
     # Custom Exception Handlers
     @application.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
-        logger.error("AppException: %s | Code: %s | Path: %s", exc.detail, exc.error_code, getattr(request.scope.get("route"), "path", "unmatched"))
+        logger.error("Application failure (%s) | Path: %s", type(exc).__name__, getattr(request.scope.get("route"), "path", "unmatched"))
         return JSONResponse(
             status_code=exc.status_code,
             content={

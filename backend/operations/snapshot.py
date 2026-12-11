@@ -8,6 +8,7 @@ import shutil
 import tempfile
 
 from app.core.workspace_lock import WorkspaceLock
+from app.core.storage_privacy import secure_tree
 
 
 def inventory(root):
@@ -54,6 +55,7 @@ def backup(vectors, uploads, destination, release=None):
         if release is not None:
             manifest['release'] = dict(release)
         (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2))
+        secure_tree(staging)
         staging.rename(destination)
 
 
@@ -79,6 +81,8 @@ def restore(snapshot, vectors, uploads, expected_release=None):
     with WorkspaceLock(vectors):
         shutil.copytree(snapshot / 'vectors', vectors, dirs_exist_ok=True)
         shutil.copytree(snapshot / 'uploads', uploads, dirs_exist_ok=True)
+        secure_tree(vectors)
+        secure_tree(uploads)
 
 
 def main():

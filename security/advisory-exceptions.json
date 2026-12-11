@@ -1,0 +1,55 @@
+[
+  {
+    "package": "chromadb",
+    "version": "1.5.9",
+    "ids": [
+      "CVE-2026-45829",
+      "CVE-2026-45830",
+      "CVE-2026-45831",
+      "CVE-2026-45833",
+      "PYSEC-2026-311",
+      "PYSEC-2026-3813",
+      "PYSEC-2026-3814",
+      "PYSEC-2026-3815",
+      "GHSA-f4j7-r4q5-qw2c",
+      "GHSA-2wm9-hf6c-p5cr",
+      "GHSA-xph7-9rjv-w5fr",
+      "GHSA-36p7-vc44-83pf"
+    ],
+    "expires": "2026-12-25",
+    "scope": "embedded-rust-only",
+    "reason": "No upstream fixed release is listed. This app explicitly selects embedded Rust storage, provides embeddings itself, disables collection embedding functions, and exposes no Chroma HTTP API or RBAC server. Not approved for any Chroma server deployment.",
+    "evidence": [
+      "backend/app/services/vector_store.py",
+      "backend/tests/test_medium_controls.py"
+    ],
+    "reference": "https://github.com/chroma-core/chroma/issues/7909"
+  },
+  {
+    "package": "orjson",
+    "version": "3.13.0",
+    "ids": [
+      "CVE-2026-111182",
+      "CVE-2026-111186",
+      "CVE-2026-111189",
+      "CVE-2026-120505",
+      "CVE-2026-120506",
+      "PYSEC-2026-4403",
+      "PYSEC-2026-4404",
+      "PYSEC-2026-4405",
+      "PYSEC-2026-4406",
+      "GHSA-8w9h-qcf8-jg86",
+      "GHSA-gxwc-9pfr-x84p",
+      "GHSA-xx49-6mph-j9xm",
+      "GHSA-x24x-6cph-g679"
+    ],
+    "expires": "2026-12-25",
+    "scope": "embedded-rust-only",
+    "reason": "No fixed upstream release is listed. Installed as a Chroma requirement, but only its unsupported HTTP/server adapters call this codec. Regression tests replace loads/dumps with errors during real embedded ingestion, retrieval and deletion. FastAPI uses standard JSONResponse. Not approved for new orjson call sites.",
+    "evidence": [
+      "backend/app/services/vector_store.py",
+      "backend/tests/test_medium_controls.py"
+    ],
+    "reference": "https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/"
+  }
+]

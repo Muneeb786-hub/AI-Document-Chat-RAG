@@ -1,6 +1,7 @@
 from typing import AsyncGenerator, Dict, List, Optional
 from openai import AsyncOpenAI
 from app.core.config import settings
+from app.core.data_policy import prepare_provider_text
 from app.core.logging import logger
 from app.core.exceptions import LLMServiceException
 from app.interfaces.llm import BaseLLMService
@@ -18,6 +19,9 @@ class OpenAILLMService(BaseLLMService):
     async def stream_response(self, messages: List[Dict[str, str]], temperature: Optional[float] = None) -> AsyncGenerator[str, None]:
         if settings.APP_MODE != "live" or self._client is None:
             raise LLMServiceException("Live AI generation is not configured.")
+        messages = [{**message, "content":prepare_provider_text(message["content"])} for message in messages]
+        # Empty-message calls must still enforce the transfer policy.
+        prepare_provider_text("")
         stream = None
         try:
             stream = await self._client.chat.completions.create(

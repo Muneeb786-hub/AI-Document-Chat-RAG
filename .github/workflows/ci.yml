@@ -25,6 +25,23 @@ jobs:
       - run: python -m pip check
       - run: python -m operations.dependencies
         working-directory: backend
+      - name: Audit pinned Python dependencies
+        run: |
+          python -m venv /tmp/pip-audit-env
+          /tmp/pip-audit-env/bin/pip install pip-audit==2.10.1
+          mkdir -p /tmp/security-reports
+          audit_status=0
+          /tmp/pip-audit-env/bin/pip-audit --disable-pip --no-deps -r backend/constraints.txt -f json -o /tmp/security-reports/python.json || audit_status=$?
+          if [ "$audit_status" -gt 1 ]; then exit "$audit_status"; fi
+          cd backend
+          python -m operations.vulnerability_gate python --report /tmp/security-reports/python.json --exceptions ../security/advisory-exceptions.json --output /tmp/security-reports/python-review.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-advisory-report
+          path: /tmp/security-reports
+          retention-days: 7
+          if-no-files-found: ignore
       - run: python -m pytest -q backend/tests
       - run: python -m operations.release --root .. --output /tmp/release-manifest.json && python -m operations.release --root .. --verify /tmp/release-manifest.json
         working-directory: backend
@@ -40,6 +57,19 @@ jobs:
         with:
           name: retrieval-evaluation
           path: /tmp/retrieval-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - run: python -m evaluation.run --dataset multilingual --output /tmp/multilingual-report.json
+        working-directory: backend
+      - run: python -m operations.load_check --output /tmp/load-report.json
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supplemental-evaluation-and-load
+          path: |
+            /tmp/multilingual-report.json
+            /tmp/load-report.json
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/setup-node@v4
@@ -86,5 +116,14 @@ jobs:
       - run: npm run test:e2e
         working-directory: frontend
       - run: python scripts/private_smoke.py
+      - name: Scan built images and generate SBOMs
+        run: python scripts/scan_images.py --output /tmp/image-security
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-sboms-and-advisories
+          path: /tmp/image-security
+          if-no-files-found: ignore
+          retention-days: 7
       - if: always()
         run: docker compose down --volumes

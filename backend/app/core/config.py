@@ -1,4 +1,8 @@
 import json
+import os
+
+# Set before SQLite/Chroma singletons create files. This application owns its process.
+os.umask(0o077)
 from pathlib import Path
 from typing import List, Literal, Union
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -29,6 +33,12 @@ class Settings(BaseSettings):
     USER_CREDENTIALS: SecretStr = SecretStr("")
     LEGACY_OWNER_ID: str = ""
     WORKSPACE_ACCESS_TOKEN: SecretStr = SecretStr("")
+    MAX_CONCURRENT_INGESTIONS: int = Field(default=2, ge=1, le=2)
+    MAX_CONCURRENT_QUERIES: int = Field(default=8, ge=1, le=32)
+    PDF_TIMEOUT_SECONDS: int = Field(default=20, ge=1, le=120)
+    PDF_CPU_SECONDS: int = Field(default=10, ge=1, le=60)
+    PDF_MEMORY_MB: int = Field(default=512, ge=128, le=2048)
+    ALLOW_EXTERNAL_AI: bool = False
     MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
     MAX_EXTRACTED_CHARACTERS: int = Field(default=2_000_000, ge=1000)
 
@@ -59,6 +69,9 @@ class Settings(BaseSettings):
         if self.APP_MODE == "live" and self.EMBEDDING_PROVIDER != "openai":
             raise RuntimeError("Live mode currently supports EMBEDDING_PROVIDER=openai only.")
 
+        if self.APP_MODE == "live" and not self.ALLOW_EXTERNAL_AI:
+            raise RuntimeError("Live mode requires explicit ALLOW_EXTERNAL_AI=true approval of the outbound data policy.")
+
     # AI Provider Settings
     OPENAI_API_KEY: str = Field(default="", description="OpenAI API Key")
     OPENAI_MODEL: str = Field(default="gpt-4o-mini", description="LLM model identifier")
@@ -75,6 +88,7 @@ class Settings(BaseSettings):
     TOP_K_RETRIEVAL: int = Field(default=4, description="Default number of chunks to retrieve")
     SIMILARITY_SCORE_THRESHOLD: float = Field(default=0.6, ge=0.0, le=1.0)
 
+    EXACT_SEARCH_MAX_CHUNKS: int = Field(default=256, ge=0, le=512)
     MAX_DOCUMENT_CHUNKS: int = Field(default=10000, ge=1, le=50000)
 
     # Storage & Persistence Paths
@@ -108,8 +122,9 @@ class Settings(BaseSettings):
 
     def ensure_directories(self) -> None:
         """Ensure necessary storage directories exist on disk."""
-        Path(self.CHROMA_PERSIST_DIRECTORY).mkdir(parents=True, exist_ok=True)
-        Path(self.UPLOAD_DIRECTORY).mkdir(parents=True, exist_ok=True)
+        from app.core.storage_privacy import secure_tree
+        secure_tree(self.CHROMA_PERSIST_DIRECTORY)
+        secure_tree(self.UPLOAD_DIRECTORY)
 
 
 settings = Settings()

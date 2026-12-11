@@ -20,9 +20,14 @@ DANGEROUS_PDF_TOKENS = [
 
 # Sensitive PII and API Secret patterns for outbound redaction
 PII_PATTERNS = [
+    (r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", "[REDACTED_PRIVATE_KEY]"),
+    (r"\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})", "[REDACTED_ACCESS_TOKEN]"),
+    (r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]"),
+    (r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^\s/@:]+:[^\s/@]+@", "[REDACTED_DATABASE_CREDENTIAL]@"),
+    (r"\b(?:api[_-]?key|password|client[_-]?secret)\s*[:=]\s*[^\s,;]{8,}", "[REDACTED_SECRET]"),
     # API Keys (OpenAI, AWS, Generic Bearer tokens)
     (r"sk-[a-zA-Z0-9]{20,}", "[REDACTED_API_KEY]"),
-    (r"AKIA[0-9A-Z]{16}", "[REDACTED_AWS_KEY]"),
+    (r"(?:AKIA|ASIA)[0-9A-Z]{16}", "[REDACTED_AWS_KEY]"),
     (r"bearer\s+[a-zA-Z0-9_\-\.]{30,}", "[REDACTED_BEARER_TOKEN]"),
     # Credit Card Numbers (13-16 digits with hyphens/spaces)
     (r"\b(?:\d{4}[-\s]?){3}\d{4}\b", "[REDACTED_CREDIT_CARD]"),
@@ -128,7 +133,8 @@ def redact_sensitive_pii(text: str) -> str:
     """
     Scan and redact sensitive personally identifiable information (PII) and secret keys.
     """
-    sanitized_text = text
+    sanitized_text = unicodedata.normalize("NFKC", text)
+    sanitized_text = re.sub(r"[\u200B-\u200F\u202A-\u202E\uFEFF]", "", sanitized_text)
     for pattern, replacement in PII_PATTERNS:
-        sanitized_text = re.sub(pattern, replacement, sanitized_text, flags=re.IGNORECASE)
+        sanitized_text = re.sub(pattern, replacement, sanitized_text, flags=re.IGNORECASE | re.DOTALL)
     return sanitized_text

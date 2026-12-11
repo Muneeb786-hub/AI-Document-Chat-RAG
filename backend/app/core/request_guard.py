@@ -9,6 +9,7 @@ from app.core.identity import owner_context
 class RequestGuardMiddleware:
     def __init__(self, app):
         self.app = app
+        self.active = {"ingestion":0, "query":0}
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] == "OPTIONS":
@@ -41,8 +42,22 @@ class RequestGuardMiddleware:
                     raise HTTPException(413, "Request body exceeds the allowed size.")
             return message
 
+        bucket = None
+        if protected and scope['method'] == 'POST':
+            if path == prefix + '/documents/upload' or path == prefix + '/documents/sample' or path.endswith('/retry'):
+                bucket = 'ingestion'
+            elif path.startswith(prefix + '/chat/') or path in {prefix + '/documents/query', prefix + '/documents/compare'}:
+                bucket = 'query'
+        capacity_limit = settings.MAX_CONCURRENT_INGESTIONS if bucket == 'ingestion' else settings.MAX_CONCURRENT_QUERIES
+        if bucket and self.active[bucket] >= capacity_limit:
+            return await JSONResponse({'detail':'Service capacity is busy. Please retry shortly.'}, status_code=429,
+                                      headers={'Retry-After':'1'})(scope, receive, send)
+        if bucket:
+            self.active[bucket] += 1
         identity = owner_context.set(owner)
         try:
             await self.app(scope, bounded_receive, send)
         finally:
             owner_context.reset(identity)
+            if bucket:
+                self.active[bucket] -= 1

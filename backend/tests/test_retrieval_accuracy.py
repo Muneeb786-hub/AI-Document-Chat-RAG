@@ -216,7 +216,8 @@ async def test_comparison_uses_globally_unique_labels_for_same_named_documents(m
 
 
 @pytest.mark.parametrize('distance,expected', [(0,1),(0.2,0.8),(0.8,0.2),(1,0),(2,0)])
-def test_vector_scores_are_cosine_similarity_not_rescaled_confidence(distance, expected):
+def test_vector_scores_are_cosine_similarity_not_rescaled_confidence(distance, expected, monkeypatch):
+    monkeypatch.setattr(settings, "EXACT_SEARCH_MAX_CHUNKS", 0)
     chunk = chunks()[0]
     class Collection:
         def count(self): return 1

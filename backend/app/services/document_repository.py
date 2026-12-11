@@ -24,7 +24,8 @@ class DocumentRecord:
 class DocumentRepository:
     def __init__(self, database_path: str | Path):
         self.database_path = Path(database_path)
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        from app.core.storage_privacy import private_directory
+        private_directory(self.database_path.parent)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version not in (0, 1, 2):

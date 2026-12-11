@@ -4,6 +4,7 @@ import re
 from typing import List
 from openai import AsyncOpenAI
 from app.core.config import settings
+from app.core.data_policy import prepare_provider_text
 from app.core.logging import logger
 from app.core.exceptions import LLMServiceException
 from app.interfaces.embedding import BaseEmbeddingService
@@ -40,6 +41,7 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
             return [self._demo_vector(text) for text in texts]
         if self._client is None:
             raise LLMServiceException("Live embeddings are not configured.")
+        texts = [prepare_provider_text(text) for text in texts]
         try:
             vectors = []
             for start in range(0, len(texts), 64):

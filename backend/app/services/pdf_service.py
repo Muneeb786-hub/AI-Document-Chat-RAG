@@ -1,7 +1,12 @@
 import re
 from pathlib import Path
 from typing import List, Tuple, Dict, Any
-import fitz  # PyMuPDF
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
 
 from app.core.logging import logger
 from app.core.config import settings
@@ -24,89 +29,77 @@ class PDFService:
         text = re.sub(r"\n{3,}", "\n\n", text)
         return text.strip()
 
-    def extract_text_from_bytes(self, file_bytes: bytes, filename: str = "document.pdf") -> Tuple[List[PageExtract], Dict[str, Any]]:
-        """
-        Extract page-by-page text and structural metadata from raw PDF bytes.
+    # Bound parser processes even when callers run ingestion concurrently.
+    _slots = threading.BoundedSemaphore(2)
 
-        Returns:
-            Tuple containing:
-            - List of PageExtract objects (one per page with 1-indexed page number)
-            - Dictionary of document-level metadata (total pages, author, title, etc.)
-        """
-        if not file_bytes:
+    def _run(self, content: bytes, operation: str = "extract"):
+        if not content:
             raise InvalidFileException("The uploaded file is empty (0 bytes).")
-
+        if len(content) > settings.MAX_FILE_SIZE_MB * 1024 * 1024:
+            raise InvalidFileException("Document exceeds the upload size limit.")
+        if not self._slots.acquire(blocking=False):
+            raise DocumentProcessingException("PDF processing capacity is busy. Please retry shortly.")
         try:
-            doc = fitz.open(stream=file_bytes, filetype="pdf")
-        except Exception as exc:
-            logger.error("PyMuPDF failed to parse PDF stream for '%s': %s", filename, str(exc))
-            raise InvalidFileException("Corrupted or invalid PDF format. Unable to parse document.")
-
-        try:
-            page_count = len(doc)
-            if page_count > settings.MAX_PDF_PAGES:
-                raise DocumentProcessingException("Document exceeds the maximum supported page count.")
-            if page_count == 0:
-                raise DocumentProcessingException("The PDF document contains 0 pages.")
-
-            extracted_pages: List[PageExtract] = []
-            total_chars = 0
-
-            for page_index in range(page_count):
-                page = doc[page_index]
-                raw_text = page.get_text("text")
-                cleaned = self.clean_text(raw_text)
-
-                char_count = len(cleaned)
-                word_count = len(cleaned.split()) if cleaned else 0
-                total_chars += char_count
-                if total_chars > settings.MAX_EXTRACTED_CHARACTERS:
-                    raise DocumentProcessingException("Document exceeds the maximum extracted text size.")
-
-                extracted_pages.append(
-                    PageExtract(
-                        page_number=page_index + 1,
-                        text=cleaned,
-                        char_count=char_count,
-                        word_count=word_count,
-                    )
-                )
-
-            # Metadata extraction
-            raw_meta = doc.metadata or {}
-            metadata = {
-                "title": raw_meta.get("title") or filename,
-                "author": raw_meta.get("author") or "Unknown",
-                "subject": raw_meta.get("subject") or "",
-                "page_count": page_count,
-                "total_characters": total_chars,
-                "is_scanned_warning": total_chars < 50,  # Warning if text is virtually empty (e.g. image-only PDF)
-            }
-
-            logger.info(
-                "Extracted %d pages (%d total characters) from '%s'",
-                page_count,
-                total_chars,
-                filename,
-            )
-
-            return extracted_pages, metadata
-
-        except (InvalidFileException, DocumentProcessingException):
-            raise
-        except Exception as exc:
-            logger.error("Unexpected error during PDF text extraction for '%s': %s", filename, str(exc))
-            raise DocumentProcessingException(f"Failed to extract text from PDF: {str(exc)}")
+            with tempfile.TemporaryDirectory(prefix='rag-parser-') as directory, tempfile.TemporaryFile() as output:
+                command = [sys.executable, '-I', str(Path(__file__).with_name('pdf_worker.py')),
+                           operation, str(settings.MAX_FILE_SIZE_MB * 1024 * 1024),
+                           str(settings.MAX_PDF_PAGES), str(settings.MAX_EXTRACTED_CHARACTERS),
+                           str(settings.PDF_CPU_SECONDS), str(settings.PDF_MEMORY_MB * 1024 * 1024)]
+                # No API keys, credential registry, storage paths, dotenv or inherited cwd.
+                with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.DEVNULL,
+                                      cwd=directory, env={'PATH':os.defpath, 'PYTHONIOENCODING':'utf-8'},
+                                      close_fds=True) as process:
+                    try:
+                        process.communicate(content, timeout=settings.PDF_TIMEOUT_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.communicate()
+                        raise DocumentProcessingException("PDF processing exceeded its time budget.") from None
+                if process.returncode != 0:
+                    raise DocumentProcessingException("PDF processing failed or exceeded its resource budget.")
+                output.seek(0)
+                limit = min(64 * 1024 * 1024, settings.MAX_EXTRACTED_CHARACTERS * 6 + settings.MAX_PDF_PAGES * 256 + 8192)
+                raw = output.read(limit + 1)
+                if len(raw) > limit:
+                    raise DocumentProcessingException("PDF processing exceeded its output budget.")
+                try:
+                    result = json.loads(raw)
+                except (ValueError, UnicodeError):
+                    raise DocumentProcessingException("PDF processing returned an invalid result.") from None
+                errors = {
+                    'signature': (InvalidFileException, 'File does not contain a valid PDF binary signature.'),
+                    'unsafe': (InvalidFileException, 'PDF contains active scripting or exceeds safe decompression limits.'),
+                    'invalid': (InvalidFileException, 'Corrupted or invalid PDF format. Unable to parse document.'),
+                    'pages': (DocumentProcessingException, 'Document exceeds the maximum supported page count or has no pages.'),
+                    'text': (DocumentProcessingException, 'Document exceeds the maximum extracted text size.'),
+                    'failed': (DocumentProcessingException, 'Failed to extract text from PDF.'),
+                }
+                if result.get('error'):
+                    exception, message = errors.get(result['error'], errors['failed'])
+                    raise exception(message)
+                return result
         finally:
-            doc.close()
+            self._slots.release()
+
+    def validate_bytes(self, content: bytes):
+        self._run(content, 'validate')
+
+    def extract_text_from_bytes(self, file_bytes: bytes, filename: str = "document.pdf") -> Tuple[List[PageExtract], Dict[str, Any]]:
+        """Extract in a disposable, resource-bounded process; source offsets remain unchanged."""
+        result = self._run(file_bytes)
+        pages = [PageExtract.model_validate(page) for page in result['pages']]
+        metadata = result['metadata']
+        metadata['title'] = metadata['title'] or filename
+        logger.info("PDF extraction completed (pages=%d, characters=%d).", len(pages), metadata['total_characters'])
+        return pages, metadata
 
     def extract_text_from_path(self, file_path: str) -> Tuple[List[PageExtract], Dict[str, Any]]:
-        """Extract text directly from a file on disk."""
         path = Path(file_path)
-        if not path.exists():
-            raise DocumentProcessingException(f"File not found on disk: {file_path}")
-        with open(path, "rb") as f:
-            return self.extract_text_from_bytes(f.read(), filename=path.name)
+        try:
+            with path.open('rb') as stream:
+                return self.extract_text_from_bytes(stream.read(settings.MAX_FILE_SIZE_MB * 1024 * 1024 + 1), filename=path.name)
+        except OSError:
+            raise DocumentProcessingException("The PDF source is unavailable.") from None
 
 
 pdf_service = PDFService()

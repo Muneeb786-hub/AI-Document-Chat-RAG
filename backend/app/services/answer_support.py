@@ -1,6 +1,7 @@
 """Conservative quotation support, not a semantic-entailment classifier."""
 import re
 from app.core.exceptions import LLMServiceException
+from app.services.security_service import security_service
 
 
 def validate_quotations(answer, sources):
@@ -13,6 +14,8 @@ def validate_quotations(answer, sources):
         if not match:
             raise LLMServiceException('Answers must contain only verified source quotations with references. Please retry.')
         quote = ' '.join(match[1].strip().strip('"').split()).rstrip('.!?')
+        if security_service.inspect_prompt_injection(quote)[0]:
+            raise LLMServiceException('The proposed quotation contains adversarial instructions. Please retry with a trusted source.')
         labels = re.findall(r'\[(S[1-9][0-9]*)\]',match[2])
         for label in labels:
             source = by_label.get(label)

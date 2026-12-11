@@ -16,8 +16,8 @@ def contains_evidence(text, quote):
     return ' '.join(quote.split()) in ' '.join(text.split())
 
 
-def load_dataset():
-    data = json.loads(DATASET.read_text(encoding='utf-8'))
+def load_dataset(path=None):
+    data = json.loads(Path(path or DATASET).read_text(encoding='utf-8'))
     documents = {doc['id']: doc for doc in data['documents']}
     if len(documents) != len(data['documents']) or len({c['id'] for c in data['cases']}) != len(data['cases']):
         raise ValueError('Duplicate benchmark IDs')

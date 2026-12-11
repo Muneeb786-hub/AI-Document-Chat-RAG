@@ -12,7 +12,6 @@ from fastapi import HTTPException
 from app.core.config import settings
 from app.core.exceptions import DocumentProcessingException, DocumentStorageException, InvalidFileException
 from app.core.logging import logger
-from app.core.security import validate_pdf_magic_bytes
 from app.models.schemas import DocumentItem
 from app.services.chunking_service import chunking_service
 from app.services.document_repository import DocumentRepository, document_repository
@@ -73,7 +72,8 @@ class DocumentService:
                 os.close(descriptor)
 
     def _write_source(self, document: DocumentItem, content: bytes):
-        self.upload_directory.mkdir(parents=True, exist_ok=True)
+        from app.core.storage_privacy import private_directory
+        private_directory(self.upload_directory)
         target = self._path(document)
         temporary = target.with_name(target.name + '.part')
         with temporary.open('xb') as stream:
@@ -311,7 +311,7 @@ class DocumentService:
                     document.created_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
                 self.repository.create(document, self.vectors.COLLECTION_NAME)
                 if content:
-                    await durable_io(validate_pdf_magic_bytes, content)
+                    await durable_io(self.parser.validate_bytes, content)
                     pages, meta = await durable_io(self.parser.extract_text_from_bytes, content, filename=name)
                     expected = await durable_io(self.chunker.chunk_extracted_pages, doc_id, name, pages)
                     if {(c.chunk_id, c.content) for c in expected} == {(c.chunk_id, c.content) for c in chunks}:

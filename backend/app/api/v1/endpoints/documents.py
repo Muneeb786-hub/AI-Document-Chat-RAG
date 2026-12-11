@@ -5,7 +5,8 @@ from fastapi import APIRouter, File, UploadFile, Depends, status, HTTPException
 from app.core.config import settings
 from app.core.logging import logger
 from app.core.exceptions import InvalidFileException
-from app.core.security import sanitize_filename, validate_pdf_magic_bytes
+from app.core.security import sanitize_filename
+from app.services.pdf_service import pdf_service
 from app.core.rate_limiter import rate_limit_upload_dependency, rate_limit_chat_dependency
 from app.models.schemas import (
     DocumentItem,
@@ -50,7 +51,7 @@ async def upload_document(
         max_bytes = settings.MAX_FILE_SIZE_MB * 1024 * 1024
         content = await file.read(max_bytes + 1)
     except Exception as exc:
-        logger.error("Failed to read uploaded stream: %s", str(exc))
+        logger.error("Failed to read uploaded stream (%s).", type(exc).__name__)
         raise InvalidFileException("Failed to read uploaded file data.")
 
     max_bytes = settings.MAX_FILE_SIZE_MB * 1024 * 1024
@@ -63,7 +64,7 @@ async def upload_document(
         raise InvalidFileException("Uploaded file is empty (0 bytes).")
 
     # 3. Validate binary header magic bytes (%PDF-)
-    await asyncio.to_thread(validate_pdf_magic_bytes, content)
+    await asyncio.to_thread(pdf_service.validate_bytes, content)
 
     document = await document_service.ingest(content, original_filename)
     return DocumentUploadResponse(

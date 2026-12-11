@@ -77,3 +77,17 @@ answer contract. See [migration, tests and remaining limits](high-findings-remed
 remains shared and is not safe for mutually untrusted users. Quotation fidelity does not establish
 question relevance, real-world truth or general semantic entailment; structured fields remain explicitly
 unverified. Do not treat this addendum as independent production certification.
+
+
+## Subsequent Medium-finding remediation
+
+M1–M6 now have additional controls, tests and release evidence described in the
+[Medium remediation guide](medium-findings-remediation.md). These include bounded isolated parsing,
+persistent local quotas/admission, default-deny external AI transfers, private permissions/log cleanup,
+separate multilingual and scale regressions, and Python/image advisory scanning with image SBOMs.
+The original table is historical evidence; it must not be read as the current implementation inventory.
+
+Residual gates remain explicit: application data is not encrypted by this code, regex masking is not
+DLP, the backend remains single-host, model/multilingual quality is not independently measured, and
+unpatched Chroma/orjson advisories have narrowly scoped expiring reachability decisions. See the guide
+and retained scan artifacts before extending deployment scope. No production certification is implied.

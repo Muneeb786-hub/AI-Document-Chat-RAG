@@ -63,7 +63,7 @@ class SecurityService:
         match = COMPILED_INJECTION_REGEX.search(normalized_query)
         if match:
             matched_text = match.group(0)
-            logger.warning("Adversarial prompt injection pattern detected in query: '%s'", matched_text)
+            logger.warning("Adversarial prompt injection pattern detected.")
             return True, f"Query contains restricted adversarial instruction pattern: '{matched_text}'"
         return False, ""
 

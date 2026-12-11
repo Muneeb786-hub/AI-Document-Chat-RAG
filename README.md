@@ -152,3 +152,13 @@ The [final audit](docs/final-technical-audit.md) classifies these gaps and cites
 
 See [High-finding remediation and migration instructions](docs/high-findings-remediation.md) for
 private-corpus credentials, schema-version compatibility and the stricter quotation-only answer contract.
+
+
+### Medium audit remediation
+
+See [controls, migration notes and remaining deployment requirements](docs/medium-findings-remediation.md)
+for bounded PDF parsing, persistent per-user quotas, expanded offline evaluation, private storage/log
+permissions and free Python/image security scanning. External AI transfers now default to disabled;
+live use additionally requires explicit `ALLOW_EXTERNAL_AI=true` and reviewed data-transfer consent.
+Known unpatched dependencies have exact, expiring embedded-only decisions; a passing build does not
+mean vulnerability-free or enterprise-certified. Host/backup encryption remains an operator requirement.
