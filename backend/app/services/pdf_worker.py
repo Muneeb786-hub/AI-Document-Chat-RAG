@@ -1,4 +1,4 @@
-"""Disposable parser entry point. No application/configuration imports or network calls."""
+"""Disposable parser entry point. No application settings/storage imports or network calls."""
 import json
 import ctypes
 import errno
@@ -23,7 +23,7 @@ def close_descriptor_budget():
 
 
 def deny_unsafe_syscalls():
-    """Linux seccomp: descriptor closure cannot reopen files or create sockets/processes.
+    """Linux seccomp allowlist: memory, clocks and existing-descriptor I/O only.
 
     Install only after trusted imports/warmup. Native macOS keeps resource limits;
     Linux containers are required for the validated syscall boundary.
@@ -33,12 +33,12 @@ def deny_unsafe_syscalls():
     architecture = platform.machine()
     if architecture == 'x86_64':
         audit_arch = 0xC000003E
-        denied = {2,85,257,437,41,53,42,43,288,49,50,56,57,58,435,59,322,
-                  101,310,311,438,425,319,321,165,272,308}
+        allowed = {0,1,3,5,8,9,10,11,12,13,14,15,16,17,18,19,20,24,25,26,28,
+                   35,39,60,63,102,104,107,108,110,186,202,204,219,228,230,231,318}
     elif architecture in {'aarch64','arm64'}:
         audit_arch = 0xC00000B7
-        denied = {56,437,198,199,203,202,242,200,201,220,435,221,281,
-                  117,270,271,438,425,279,280,40,97,268}
+        allowed = {29,57,62,63,64,65,66,67,68,80,93,94,98,101,113,115,123,124,
+                   128,134,135,139,160,172,173,174,175,176,177,178,214,215,216,222,226,227,233,278}
     else:
         raise RuntimeError('Unsupported parser syscall architecture')
     class Filter(ctypes.Structure):
@@ -48,9 +48,9 @@ def deny_unsafe_syscalls():
     # Validate syscall ABI before looking at numbers; reject x32 on x86_64.
     instructions = [Filter(0x20,0,0,4),Filter(0x15,1,0,audit_arch),Filter(0x06,0,0,0x80000000),
                     Filter(0x20,0,0,0),Filter(0x35,0,1,0x40000000),Filter(0x06,0,0,0x80000000)]
-    for number in sorted(denied):
-        instructions.extend([Filter(0x15,0,1,number),Filter(0x06,0,0,0x00050000 | errno.EPERM)])
-    instructions.append(Filter(0x06,0,0,0x7FFF0000))
+    for number in sorted(allowed):
+        instructions.extend([Filter(0x15,0,1,number),Filter(0x06,0,0,0x7FFF0000)])
+    instructions.append(Filter(0x06,0,0,0x00050000 | errno.EPERM))
     filters=(Filter * len(instructions))(*instructions)
     program=Program(len(instructions),filters)
     libc=ctypes.CDLL(None,use_errno=True)
@@ -75,8 +75,8 @@ def main():
     with fitz.open() as warmup:
         warmup.new_page().insert_text((50, 72), "Parser initialization.")
         warmup[0].get_text("text")
-    deny_unsafe_syscalls()
     close_descriptor_budget()
+    deny_unsafe_syscalls()
     content = sys.stdin.buffer.read(max_bytes + 1)
     result = {'error':'failed'}
     if len(content) <= max_bytes:

@@ -115,27 +115,30 @@ def test_parser_timeout_kills_reaps_and_recovers(tmp_path,monkeypatch):
     assert len(pdf_service.extract_text_from_bytes(create_test_pdf_bytes())[0]) == 2
 
 
-def test_worker_hard_limits_deny_new_files_sockets_and_large_allocations():
+def test_worker_hard_limits_deny_new_files_sockets_and_large_allocations(tmp_path):
     worker=Path(__file__).resolve().parents[1]/'app/services/pdf_worker.py'
+    marker=tmp_path/'private-marker'
+    marker.write_text('synthetic-private-file')
     code = """
 import json,runpy,socket,sys
 worker=runpy.run_path(sys.argv[1])
 worker['resource_limits'](2,128*1024*1024,1024*1024)
-worker['deny_unsafe_syscalls']()
 worker['close_descriptor_budget']()
+worker['deny_unsafe_syscalls']()
 # Closing stdin must not bypass the descriptor limit by freeing descriptor zero.
 import os
 os.close(0)
 checks=[]
-for operation in (lambda:open('/etc/passwd'),lambda:socket.socket(),lambda:bytearray(256*1024*1024)):
+for operation in (lambda:open('/etc/passwd'),lambda:socket.socket(),lambda:bytearray(256*1024*1024),lambda:os.unlink(sys.argv[2]),lambda:os.kill(os.getppid(),0)):
     try: operation()
     except (OSError,MemoryError): checks.append(True)
     else: checks.append(False)
 print(json.dumps(checks))
 """
-    result=subprocess.run([sys.executable,'-I','-c',code,str(worker)],capture_output=True,text=True,timeout=10)
+    result=subprocess.run([sys.executable,'-I','-c',code,str(worker),str(marker)],capture_output=True,text=True,timeout=10)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == [True,True,True]
+    assert json.loads(result.stdout) == [True,True,True,True,True]
+    assert marker.read_text() == 'synthetic-private-file'
 
 
 def test_worker_cpu_budget_terminates_busy_process():

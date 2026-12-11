@@ -7,7 +7,9 @@ WORKDIR /app
 # Upgrade pip and install Python dependencies
 COPY requirements.txt constraints.txt ./
 RUN pip install --no-cache-dir --upgrade pip setuptools && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements.txt && \
+    python -m pip uninstall --yes pip && \
+    python -c "import shutil, sysconfig; from pathlib import Path; shutil.rmtree(Path(sysconfig.get_path('stdlib')) / 'ensurepip')"
 
 # Copy backend application code
 COPY app/ ./app

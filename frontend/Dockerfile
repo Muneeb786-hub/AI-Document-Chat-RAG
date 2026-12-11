@@ -35,6 +35,9 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 
+# The standalone server needs Node, not package installers and their dependency trees.
+RUN node -e "const fs=require('fs'); for (const p of ['/usr/local/lib/node_modules/npm','/usr/local/bin/npm','/usr/local/bin/npx']) fs.rmSync(p,{recursive:true,force:true})"
+
 USER node
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
