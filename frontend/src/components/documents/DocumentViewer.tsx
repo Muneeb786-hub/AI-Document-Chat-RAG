@@ -80,6 +80,7 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
         </>}
         {tab === 'info' && <dl className="space-y-3"><div><dt>File size</dt><dd>{formatBytes(document.file_size_bytes)}</dd></div><div><dt>Status</dt><dd>{document.status}</dd></div><div><dt>Summary</dt><dd>{document.summary || 'No summary available.'}</dd></div></dl>}
         {tab === 'json' && <>
+          {!demoMode && <p className="text-amber-200">Structured extraction is schema-validated, not verified field-level evidence. Review every value against the original document.</p>}
           <div className="flex gap-3"><button onClick={extract} disabled={demoMode || extracting} className="text-cyan-300 disabled:opacity-50">{extracting ? 'Extracting…' : 'Extract JSON'}</button><button onClick={copy}>{copied ? 'Copied' : 'Copy JSON'}</button></div>
           {demoMode && <p className="text-amber-200">AI extraction is available in live mode. The JSON below contains document metadata only.</p>}
           <pre className="whitespace-pre-wrap break-words">{JSON.stringify(json, null, 2)}</pre>

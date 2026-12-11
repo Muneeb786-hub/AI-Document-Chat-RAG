@@ -42,7 +42,7 @@ def gold_response(case, sources):
         source = next(s for s in sources if any(
             s.doc_id == e['document_id'] and s.page_number == e['page'] and contains_evidence(s.snippet, e['quote'])
             for e in claim['evidence']))
-        sentences.append(claim['answers'][0] + f' [{source.label}].')
+        sentences.append(claim['evidence'][0]['quote'].rstrip('.') + f' [{source.label}].')
         if source not in citations:
             citations.append(source)
     return {'answer': '\n'.join(sentences), 'citations': [c.model_dump() for c in citations]}

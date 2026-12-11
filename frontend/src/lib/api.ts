@@ -32,7 +32,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export interface WorkspaceSession { mode: 'live' | 'demo'; access: 'shared_workspace' }
+export interface WorkspaceSession { mode: 'live' | 'demo'; access: 'shared_workspace' | 'private_corpus'; owner_id?: string }
 export function fetchWorkspaceSession(): Promise<WorkspaceSession> { return request('/api/v1/session'); }
 
 export interface StructuredExtractionResult {

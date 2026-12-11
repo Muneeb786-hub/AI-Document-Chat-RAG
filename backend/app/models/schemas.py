@@ -130,6 +130,7 @@ class StructuredExtractionRequest(BaseModel):
 
 
 class StructuredExtractionResponse(BaseModel):
+    verification: Literal["unverified_context"] = "unverified_context"
     """Response payload containing validated structured JSON output and citations."""
     query: str
     schema_type: str

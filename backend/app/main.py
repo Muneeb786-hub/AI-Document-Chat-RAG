@@ -24,6 +24,8 @@ async def lifespan(app: FastAPI):
     logger.info("Storage directories initialized: %s | %s", settings.UPLOAD_DIRECTORY, settings.CHROMA_PERSIST_DIRECTORY)
     with WorkspaceLock(settings.CHROMA_PERSIST_DIRECTORY):
         await document_service.recover()
+        from app.core.identity import prepare_ownership
+        prepare_ownership(document_service.repository)
         yield
     logger.info("Shutting down %s cleanly.", settings.PROJECT_NAME)
 

@@ -9,7 +9,7 @@ atexit.register(_test_storage.cleanup)
 TEST_TOKEN = "test-workspace-token-" + "x" * 40
 AUTH_HEADERS = {"Authorization": f"Bearer {TEST_TOKEN}"}
 os.environ.update({
-    "APP_MODE": "demo", "WORKSPACE_ACCESS_TOKEN": TEST_TOKEN, "OPENAI_API_KEY": "",
+    "USER_CREDENTIALS":"", "LEGACY_OWNER_ID":"", "APP_MODE": "demo", "WORKSPACE_ACCESS_TOKEN": TEST_TOKEN, "OPENAI_API_KEY": "",
     "CHROMA_PERSIST_DIRECTORY": str(Path(_test_storage.name) / "vectors"),
     "UPLOAD_DIRECTORY": str(Path(_test_storage.name) / "uploads"),
     "SIMILARITY_SCORE_THRESHOLD": "0", "ANONYMIZED_TELEMETRY": "False",

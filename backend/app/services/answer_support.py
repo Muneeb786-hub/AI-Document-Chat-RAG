@@ -1,0 +1,24 @@
+"""Conservative quotation support, not a semantic-entailment classifier."""
+import re
+from app.core.exceptions import LLMServiceException
+
+
+def validate_quotations(answer, sources):
+    by_label = {source.label:source for source in sources}
+    lines = [line.strip() for line in answer.splitlines() if line.strip()]
+    if not lines:
+        raise LLMServiceException('No supported source quotation was returned. Please retry.')
+    for line in lines:
+        match = re.fullmatch(r'(.+?)\s+((?:\[S[1-9][0-9]*\]\s*)+)[.!?]?',line)
+        if not match:
+            raise LLMServiceException('Answers must contain only verified source quotations with references. Please retry.')
+        quote = ' '.join(match[1].strip().strip('"').split()).rstrip('.!?')
+        labels = re.findall(r'\[(S[1-9][0-9]*)\]',match[2])
+        for label in labels:
+            source = by_label.get(label)
+            if not source or not quote:
+                raise LLMServiceException('The answer referenced unavailable evidence. Please retry.')
+            text = ' '.join(source.snippet.split())
+            ending = r'[.!?](?:\s|$)' if source.truncated_after else r'(?:[.!?](?:\s|$)|$)'
+            if not re.search(r'(?:^|(?<=[.!?])\s+)' + re.escape(quote) + ending,text):
+                raise LLMServiceException('The answer contains text not supported by its cited quotation. Please retry.')

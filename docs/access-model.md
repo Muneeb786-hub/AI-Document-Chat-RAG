@@ -25,3 +25,10 @@ Future multi-user acceptance requirements:
   leakage and concurrent deletion before enabling the feature. A client-side filter is insufficient.
 
 This document is a design decision and test specification, not an implemented tenancy claim.
+
+## Private-corpus implementation update
+
+The later [High-finding remediation](high-findings-remediation.md) implements personal bearer
+credentials and durable private-corpus ownership. The collaboration/reader/editor/SSO design above
+is still a future migration specification, not a feature claim. Review the explicit legacy migration
+and backup instructions before enabling multiple identities.

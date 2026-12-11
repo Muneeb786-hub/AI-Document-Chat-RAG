@@ -9,7 +9,11 @@ protected_router = APIRouter(dependencies=[Depends(require_workspace_access)])
 
 @protected_router.get("/session", tags=["Workspace"])
 async def workspace_session():
-    return {"mode": settings.APP_MODE, "access": "shared_workspace"}
+    from app.core.identity import credentials, owner_context
+    result = {"mode": settings.APP_MODE, "access": "private_corpus" if credentials() else "shared_workspace"}
+    if result["access"] == "private_corpus":
+        result["owner_id"] = owner_context.get()
+    return result
 
 protected_router.include_router(documents.router, prefix="/documents", tags=["Document Management"])
 protected_router.include_router(chat.router, prefix="/chat", tags=["RAG Chat"])

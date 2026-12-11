@@ -9,6 +9,7 @@ import sqlite3
 from typing import Iterable
 
 from app.core.config import settings
+from app.core.identity import owner_context
 from app.models.schemas import DocumentItem
 from app.core.exceptions import DocumentStorageException
 
@@ -26,7 +27,7 @@ class DocumentRepository:
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise RuntimeError("Unsupported document metadata schema version.")
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("""
@@ -40,7 +41,11 @@ class DocumentRepository:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS documents_status ON documents(status)")
-            db.execute("PRAGMA user_version=1")
+            columns = {row['name'] for row in db.execute('PRAGMA table_info(documents)')}
+            if 'owner_id' not in columns:
+                db.execute("ALTER TABLE documents ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'")
+            db.execute('CREATE INDEX IF NOT EXISTS documents_owner ON documents(owner_id,status,index_name)')
+            db.execute("PRAGMA user_version=2")
 
     @contextmanager
     def connection(self):
@@ -68,20 +73,36 @@ class DocumentRepository:
     def create(self, document: DocumentItem, index_name: str, cleanup_pending: bool = True) -> None:
         with self.connection() as db:
             db.execute(
-                "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?)",
-                (document.id, document.status, index_name, document.model_dump_json(), int(cleanup_pending), datetime.now(timezone.utc).isoformat()),
+                "INSERT INTO documents (id,status,index_name,payload,cleanup_pending,updated_at,owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (document.id, document.status, index_name, document.model_dump_json(), int(cleanup_pending), datetime.now(timezone.utc).isoformat(), owner_context.get() or "legacy"),
             )
+
+    @staticmethod
+    def _scope():
+        owner = owner_context.get()
+        return (' AND owner_id=?', (owner,)) if owner is not None else ('', ())
+
+    def assign_legacy(self, owner):
+        if owner_context.get() is not None:
+            raise RuntimeError('Ownership migration is offline only')
+        with self.connection() as db:
+            db.execute("UPDATE documents SET owner_id=? WHERE owner_id='legacy'", (owner,))
+
+    def owners(self):
+        with self.connection() as db:
+            return {row[0] for row in db.execute('SELECT DISTINCT owner_id FROM documents')}
 
     def get(self, doc_id: str) -> DocumentRecord | None:
         with self.connection() as db:
-            row = db.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+            clause, parameters = self._scope()
+            row = db.execute("SELECT * FROM documents WHERE id=?" + clause, (doc_id,) + parameters).fetchone()
         return self._record(row) if row else None
 
     def list(self, *, include_deleted: bool = False) -> list[DocumentRecord]:
+        clause, parameters = self._scope()
         with self.connection() as db:
-            rows = db.execute(
-                "SELECT * FROM documents " + ("" if include_deleted else "WHERE status != 'deleted' ") + "ORDER BY updated_at DESC, id"
-            ).fetchall()
+            rows = db.execute("SELECT * FROM documents WHERE 1=1" + clause +
+                ("" if include_deleted else " AND status != 'deleted'") + " ORDER BY updated_at DESC,id", parameters).fetchall()
         return [self._record(row) for row in rows]
 
     def update(self, document: DocumentItem, *, expected: Iterable[str], index_name: str | None = None,
@@ -89,7 +110,8 @@ class DocumentRepository:
         """Compare-and-set state and payload in one transaction; never resurrect a deleted row."""
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT * FROM documents WHERE id=?", (document.id,)).fetchone()
+            clause, parameters = self._scope()
+            row = db.execute("SELECT * FROM documents WHERE id=?" + clause, (document.id,) + parameters).fetchone()
             if row is None or row['status'] not in set(expected):
                 raise RuntimeError("Document state changed during the operation.")
             db.execute(
@@ -102,7 +124,8 @@ class DocumentRepository:
         if candidates == []:
             return []
         with self.connection() as db:
-            rows = db.execute("SELECT id FROM documents WHERE status='ready' AND index_name=?", (index_name,)).fetchall()
+            clause, parameters = self._scope()
+            rows = db.execute("SELECT id FROM documents WHERE status='ready' AND index_name=?" + clause, (index_name,) + parameters).fetchall()
         ready = {row['id'] for row in rows}
         return sorted(ready) if candidates is None else [doc_id for doc_id in dict.fromkeys(candidates) if doc_id in ready]
 

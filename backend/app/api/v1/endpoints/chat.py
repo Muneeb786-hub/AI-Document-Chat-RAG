@@ -85,7 +85,7 @@ async def query_chat_sync(payload: ChatQueryRequest) -> ChatQueryResponse:
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(rate_limit_chat_dependency)],
     summary="Extract Grounded Structured JSON",
-    description="Extracts structured key-value data records, verified metrics, and entities from document context.",
+    description="Returns schema-validated extraction with unverified context references; not field-level support proof.",
 )
 async def extract_structured_data(payload: StructuredExtractionRequest) -> StructuredExtractionResponse:
     # 1. Adversarial prompt injection inspection

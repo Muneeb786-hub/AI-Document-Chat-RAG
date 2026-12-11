@@ -22,7 +22,7 @@ def page(text, number=1):
     return PageExtract(page_number=number, text=text, char_count=len(text), word_count=len(text.split()))
 
 
-def chunks(text='Revenue grew 28%.', *, doc_id='document-one', name='report.pdf', size=1000, overlap=150):
+def chunks(text='Revenue grew 28 percent.', *, doc_id='document-one', name='report.pdf', size=1000, overlap=150):
     return ChunkingService(size, overlap).chunk_extracted_pages(doc_id, name, [page(text)])
 
 
@@ -207,7 +207,7 @@ async def test_comparison_uses_globally_unique_labels_for_same_named_documents(m
     monkeypatch.setattr(settings, 'APP_MODE', 'live')
     async def retrieve(**kwargs): return chunks(doc_id=kwargs['document_ids'][0]), 'context'
     monkeypatch.setattr(retrieval_service, 'retrieve_relevant_chunks', retrieve)
-    provider = AsyncMock(return_value='Both documents report growth [S1] [S2].')
+    provider = AsyncMock(return_value='Revenue grew 28 percent [S1] [S2].')
     monkeypatch.setattr(llm_service, 'generate_response', provider)
     result = await rag_service.compare_documents(['first','second'])
     assert [c.doc_id for c in result.citations] == ['first','second']
@@ -255,3 +255,25 @@ def test_missing_or_invalid_distances_are_errors_instead_of_perfect_matches(dist
     store.collection = collection
     with pytest.raises(VectorStoreException):
         store.query_similar_chunks([1.0])
+
+
+@pytest.mark.asyncio
+async def test_live_valid_reference_cannot_support_changed_number(monkeypatch):
+    monkeypatch.setattr(settings, 'APP_MODE', 'live')
+    monkeypatch.setattr(retrieval_service, 'retrieve_relevant_chunks', AsyncMock(return_value=(chunks(), 'context')))
+    monkeypatch.setattr(llm_service, 'generate_response', AsyncMock(return_value='Revenue grew 99 percent [S1].'))
+    with pytest.raises(LLMServiceException):
+        await rag_service.query_rag_sync('Revenue?')
+
+
+@pytest.mark.asyncio
+async def test_stream_valid_reference_with_unsupported_claim_never_completes(monkeypatch):
+    monkeypatch.setattr(settings, 'APP_MODE', 'live')
+    monkeypatch.setattr(retrieval_service, 'retrieve_relevant_chunks', AsyncMock(return_value=(chunks(), 'context')))
+    async def provider(*_):
+        yield 'Revenue grew 99 percent [S1].'
+    monkeypatch.setattr(llm_service, 'stream_response', provider)
+    events = [event async for event in rag_service.stream_rag_chat('Revenue?')]
+    assert 'error' in json.loads(events[-1][6:])
+    assert not any('[DONE]' in event for event in events)
+    assert all(not json.loads(event[6:]).get('citations') for event in events)

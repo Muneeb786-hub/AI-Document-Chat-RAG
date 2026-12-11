@@ -18,6 +18,7 @@ from app.models.schemas import (
 from app.services.retrieval_service import retrieval_service
 from app.services.llm_service import llm_service
 from app.services.citation_service import citation_service
+from app.services.answer_support import validate_quotations
 from app.core.security import redact_sensitive_pii
 
 
@@ -59,7 +60,9 @@ class RAGService:
         "4. Do not invent facts, speculate, or reference outside information.\n"
         "5. Cite factual statements immediately with the supplied source label, for example [S1].\n"
         "6. Use only labels present in this context. Do not cite code examples or invent references.\n"
-        "7. A label identifies a source excerpt, not a confidence score. Structure the answer using Markdown."
+        "7. Return ONLY complete verbatim source quotations, one per line, each followed by its plain [S1] reference. "
+        "Do not paraphrase, add headings, bullet prefixes, commentary or uncited statements. "
+        "If quotations cannot answer the question, return only the exact insufficient-information sentence above."
     )
 
     STRUCTURED_JSON_SYSTEM_PROMPT = (
@@ -110,7 +113,9 @@ class RAGService:
             return []
         if settings.APP_MODE == 'demo':
             return [source.model_copy(update={'kind': 'quoted_excerpt'}) for source in sources]
-        return citation_service.select_answer_citations(sources, answer)
+        selected = citation_service.select_answer_citations(sources, answer)
+        validate_quotations(answer, selected)
+        return selected
 
     async def stream_rag_chat(self, query: str, document_ids: Optional[List[str]] = None,
                               top_k: int = 4, score_threshold: Optional[float] = None,

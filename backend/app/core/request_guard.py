@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from starlette.responses import JSONResponse
 from app.core.auth import check_workspace_token
 from app.core.config import settings
+from app.core.identity import owner_context
 
 
 class RequestGuardMiddleware:
@@ -16,9 +17,10 @@ class RequestGuardMiddleware:
         prefix = settings.API_V1_STR
         protected = path.startswith(prefix + "/") and path not in {prefix + "/health", prefix + "/ready", prefix + "/openapi.json"}
         headers = dict(scope.get("headers", []))
+        owner = "legacy"
         if protected:
             try:
-                check_workspace_token(headers.get(b"authorization", b"").decode("latin1"))
+                owner = check_workspace_token(headers.get(b"authorization", b"").decode("latin1"))
             except HTTPException as exc:
                 return await JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)(scope, receive, send)
         limit = settings.MAX_FILE_SIZE_MB * 1024 * 1024 + 1024 * 1024 if path == prefix + "/documents/upload" else 64 * 1024
@@ -39,4 +41,8 @@ class RequestGuardMiddleware:
                     raise HTTPException(413, "Request body exceeds the allowed size.")
             return message
 
-        await self.app(scope, bounded_receive, send)
+        identity = owner_context.set(owner)
+        try:
+            await self.app(scope, bounded_receive, send)
+        finally:
+            owner_context.reset(identity)

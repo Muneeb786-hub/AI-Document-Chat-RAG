@@ -21,7 +21,7 @@ export function WorkspaceGate({ children }: { children: (session: WorkspaceSessi
     <main className="min-h-screen flex items-center justify-center p-6">
       <form onSubmit={connect} className="w-full max-w-md space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-6">
         <h1 className="text-xl font-semibold">Open your document workspace</h1>
-        <p className="text-sm text-slate-400">Enter the workspace access token provided by your administrator. Everyone with this token shares access to the same documents.</p>
+        <p className="text-sm text-slate-400">Enter the workspace access token provided by your administrator. Use your personal credential when private corpora are enabled. A legacy workspace token shares its corpus.</p>
         <label htmlFor="workspace-token" className="block text-sm">Workspace access token</label>
         <input id="workspace-token" type="password" autoComplete="off" required value={token} onChange={event => setToken(event.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 p-3" />
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
@@ -33,7 +33,8 @@ export function WorkspaceGate({ children }: { children: (session: WorkspaceSessi
   return (
     <div className="h-screen flex flex-col">
       <div className={`shrink-0 px-4 py-2 text-xs flex items-center justify-between gap-4 ${session.mode === 'demo' ? 'bg-amber-950 text-amber-200' : 'bg-slate-900 text-slate-300'}`}>
-        <span>{session.mode === 'demo' ? 'DEMO MODE · Isolated demo storage · Lexical retrieval and excerpts only · No AI generation' : 'LIVE MODE · Shared document workspace · AI answers require source verification'}</span>
+        <span>{session.mode === 'demo' ? 'DEMO MODE · Isolated demo storage · Lexical retrieval and excerpts only · No AI generation' : 'LIVE MODE · Verified source quotations · Review original context'}</span>
+        <span>{session.access === 'private_corpus' ? 'Private corpus' : 'Legacy shared corpus'}</span>
         <button onClick={disconnect} className="underline shrink-0">Disconnect</button>
       </div>
       <div className="min-h-0 flex-1">{children(session)}</div>

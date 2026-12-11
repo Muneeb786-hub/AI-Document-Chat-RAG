@@ -101,3 +101,11 @@ text, repeated prefixes, leading/trailing whitespace, short tails, zero/extreme 
 pages, Unicode, randomized coverage, stable/deduplicated sources, unused/unknown labels, streamed
 validation failures, cosine scores, index changes and explicit legacy rebuilds. Persistence, forced
 crash recovery, deletion and authorization regressions run alongside these checks.
+
+## Quotation-only live answers
+
+The [High-finding remediation](high-findings-remediation.md) adds a conservative completion gate:
+live chat/comparison output must be complete verbatim source quotations with the supplied labels,
+or the exact canonical refusal. Free-form generated claims are no longer accepted as completed
+grounded answers. This verifies quote fidelity, not relevance, truth or general semantic entailment.
+Structured extraction remains explicitly marked unverified context, not per-field support.

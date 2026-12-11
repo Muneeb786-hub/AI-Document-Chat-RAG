@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     BACKEND_PORT: int = 8000
 
     APP_MODE: Literal["live", "demo"] = "live"
+    USER_CREDENTIALS: SecretStr = SecretStr("")
+    LEGACY_OWNER_ID: str = ""
     WORKSPACE_ACCESS_TOKEN: SecretStr = SecretStr("")
     MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
     MAX_EXTRACTED_CHARACTERS: int = Field(default=2_000_000, ge=1000)
@@ -48,7 +50,9 @@ class Settings(BaseSettings):
 
     def validate_runtime(self) -> None:
         token = self.WORKSPACE_ACCESS_TOKEN.get_secret_value()
-        if len(token) < 32 or token == "replace_with_a_random_token_of_at_least_32_characters":
+        from app.core.identity import credentials
+        users = credentials(self)
+        if not users and (len(token) < 32 or token == "replace_with_a_random_token_of_at_least_32_characters"):
             raise RuntimeError("Set WORKSPACE_ACCESS_TOKEN to a random token of at least 32 characters.")
         if self.APP_MODE == "live" and (not self.OPENAI_API_KEY.strip() or self.OPENAI_API_KEY == "your_openai_api_key_here"):
             raise RuntimeError("Live mode requires OPENAI_API_KEY. Set APP_MODE=demo explicitly for offline excerpt retrieval.")

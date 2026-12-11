@@ -6,8 +6,8 @@ A PDF knowledge workspace built with **Next.js 16, React 19, FastAPI, SQLite and
 It demonstrates durable document ingestion, scoped retrieval, inspectable source references and
 failure-safe streaming—not just a chat interface around an upload button.
 
-**Portfolio scope:** a tested single-workspace application. Everyone holding its access token shares
-access to the same corpus. This is not a deployed multi-tenant enterprise service.
+**Portfolio scope:** a tested single-workspace application. The legacy demo token shares one corpus. Optional personal credentials enable private corpora
+with durable owner scoping; configure them before sharing access between different users. This is not a deployed multi-tenant enterprise service.
 
 ![Demo workspace with a real retrieved source excerpt](docs/screenshots/workspace-desktop.png)
 
@@ -27,7 +27,8 @@ excerpts, not generated model answers. No customer documents or provider keys ar
 - Diagnose failures with server request IDs and bounded local service timing/outcome logs.
 - Back up/restore an offline workspace and optionally bind snapshots to a verified release identity.
 
-Live mode also supports schema-validated structured extraction and comparative summaries. Comparison
+Live natural-language answers and comparisons now accept only validated source quotations or refusal.
+Structured extraction is schema-validated but explicitly unverified at the field-support level. Comparison
 matrices, OCR, per-user ownership and semantic claim verification are **not implemented**. Reference
 validation identifies supplied sources; it does not prove that a claim follows from them.
 
@@ -135,7 +136,8 @@ is not a general semantic-entailment judge. See [evaluation definitions and limi
 
 ## Remaining production requirements
 
-- Per-user authentication, roles and tenant isolation; the current token shares the entire workspace.
+- Personal credentials and explicit legacy-owner migration must be configured for private corpora;
+  password login, SSO, collaborative roles and independently audited enterprise tenancy are not implemented.
 - Independently reviewed evaluation data, live-provider quality measurements and broader language coverage.
 - OCR, parser isolation/resource budgets, load testing and multi-worker ingestion/storage design.
 - Operator-managed HTTPS hosting, private deployment secrets, monitoring/retention and off-machine backups.
@@ -147,3 +149,6 @@ The [final audit](docs/final-technical-audit.md) classifies these gaps and cites
 ## License
 
 [MIT](LICENSE) · Copyright © 2026 Muneeb Riaz.
+
+See [High-finding remediation and migration instructions](docs/high-findings-remediation.md) for
+private-corpus credentials, schema-version compatibility and the stricter quotation-only answer contract.

@@ -68,3 +68,12 @@ for a broader deployment, rather than failures of the supported local shared-wor
 Working persistence and retrieval do not need a rewrite to polish this portfolio. The next production
 increment should be driven by an explicit target and threat model, rather than inventing phase labels
 or treating completed repository milestones as enterprise certification.
+
+## Subsequent High-finding remediation
+
+The findings above record the audited `ff0d832` baseline. A later remediation adds optional personal
+credentials, durable private-corpus scoping, explicit legacy-owner migration and a quotation-only live
+answer contract. See [migration, tests and remaining limits](high-findings-remediation.md). Legacy mode
+remains shared and is not safe for mutually untrusted users. Quotation fidelity does not establish
+question relevance, real-world truth or general semantic entailment; structured fields remain explicitly
+unverified. Do not treat this addendum as independent production certification.
