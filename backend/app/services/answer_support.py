@@ -19,6 +19,8 @@ def validate_quotations(answer, sources):
             if not source or not quote:
                 raise LLMServiceException('The answer referenced unavailable evidence. Please retry.')
             text = ' '.join(source.snippet.split())
-            ending = r'[.!?](?:\s|$)' if source.truncated_after else r'(?:[.!?](?:\s|$)|$)'
-            if not re.search(r'(?:^|(?<=[.!?])\s+)' + re.escape(quote) + ending,text):
+            ending = r'[.!?](?:\s|$)'  # Never treat an unpunctuated chunk edge as a complete sentence.
+            # A chunk/snippet edge is not proof of a sentence boundary.
+            beginning = r'(?:^|(?<=[.!?])\s+)' if source.char_start == 0 else r'(?<=[.!?])\s+'
+            if not re.search(beginning + re.escape(quote) + ending,text):
                 raise LLMServiceException('The answer contains text not supported by its cited quotation. Please retry.')

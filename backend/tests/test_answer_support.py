@@ -22,3 +22,17 @@ def test_complete_verbatim_quotations_pass_but_wrong_source_does_not():
     validate_quotations('Backups are retained for 14 days [S1].\nBackups are retained for 30 days [S2].',sources)
     with pytest.raises(LLMServiceException):
         validate_quotations('Backups are retained for 30 days [S1].',sources)
+
+
+def test_fragment_at_chunk_edge_is_not_a_verified_complete_quotation():
+    sources = citation_service.generate_grounded_citations(chunks('valid. Another complete sentence.'))
+    sources[0].char_start = 12
+    with pytest.raises(LLMServiceException):
+        validate_quotations('valid [S1].', sources)
+    validate_quotations('Another complete sentence [S1].', sources)
+
+
+def test_unpunctuated_chunk_end_cannot_complete_a_source_sentence():
+    sources = citation_service.generate_grounded_citations(chunks('Backups are retained'))
+    with pytest.raises(LLMServiceException):
+        validate_quotations('Backups are retained [S1].', sources)
