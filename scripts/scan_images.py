@@ -1,6 +1,7 @@
 """Scan built images without sharing the Docker socket or application data with the scanner."""
 import argparse
 import re
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -32,7 +33,8 @@ def main():
             image=image_reference(subprocess.check_output(['docker','compose','images','-q',service],cwd=ROOT,text=True))
             archive=workspace/(service+'.tar')
             subprocess.run(['docker','save','-o',str(archive),image],check=True)
-            base=['docker','run','--rm','--security-opt','no-new-privileges:true','--cap-drop','ALL',
+            base=['docker','run','--rm','--user',str(os.getuid())+':'+str(os.getgid()),
+                  '-e','HOME=/tmp','--security-opt','no-new-privileges:true','--cap-drop','ALL',
                   '-v',str(archive)+':/image.tar:ro','-v',str(output)+':/reports',
                   '-v',str(cache)+':/cache',SCANNER,'image','--input','/image.tar',
                   '--cache-dir','/cache','--scanners','vuln','--no-progress','--timeout','8m']
