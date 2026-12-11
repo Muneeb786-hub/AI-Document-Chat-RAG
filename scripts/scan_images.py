@@ -1,5 +1,6 @@
 """Scan built images without sharing the Docker socket or application data with the scanner."""
 import argparse
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -7,6 +8,13 @@ import tempfile
 
 SCANNER='aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36'
 ROOT=Path(__file__).resolve().parents[1]
+
+
+def image_reference(value):
+    value = value.strip()
+    if re.fullmatch(r'(?:sha256:)?[a-f0-9]{64}', value):
+        return value if value.startswith('sha256:') else 'sha256:' + value
+    raise RuntimeError('Expected one full image digest per service')
 
 
 def main():
@@ -21,9 +29,7 @@ def main():
         cache.mkdir()
         failures=[]
         for service in ('backend','frontend'):
-            image=subprocess.check_output(['docker','compose','images','-q',service],cwd=ROOT,text=True).strip()
-            if not image or '\n' in image:
-                raise RuntimeError('Expected exactly one built image per service')
+            image=image_reference(subprocess.check_output(['docker','compose','images','-q',service],cwd=ROOT,text=True))
             archive=workspace/(service+'.tar')
             subprocess.run(['docker','save','-o',str(archive),image],check=True)
             base=['docker','run','--rm','--security-opt','no-new-privileges:true','--cap-drop','ALL',

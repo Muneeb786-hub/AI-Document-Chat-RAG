@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-PATTERNS = ('backend/app/**/*.py', 'backend/operations/**/*.py', 'backend/requirements.txt',
+PATTERNS = ('security/*.json', 'scripts/*.py', 'backend/app/**/*.py', 'backend/operations/**/*.py', 'backend/requirements.txt',
             'backend/constraints.txt', 'backend/Dockerfile', 'frontend/src/**/*',
             'frontend/package.json', 'frontend/package-lock.json', 'frontend/next.config.ts',
             'frontend/tsconfig.json', 'frontend/postcss.config.mjs', 'frontend/eslint.config.mjs',

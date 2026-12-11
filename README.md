@@ -58,7 +58,7 @@ docker compose down
 ```
 
 Named volumes persist. **Do not use `down --volumes` on valuable data.** Startup requires a token even
-in demo mode. Live mode requires deliberate `APP_MODE=live` configuration and an OpenAI key; it can
+in demo mode. Live mode requires deliberate `APP_MODE=live`, explicit `ALLOW_EXTERNAL_AI=true` consent and an OpenAI key; it can
 incur provider charges and is not needed for the portfolio demo. Set the browser-reachable API URL
 before building the frontend. See [deployment and restore instructions](docs/deployment.md).
 

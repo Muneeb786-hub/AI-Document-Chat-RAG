@@ -1,7 +1,7 @@
 # Deployment runbook
 
 1. Copy `.env.example` to `.env` at the repository root. Generate and set `WORKSPACE_ACCESS_TOKEN`
-   (32+ random characters). Select `APP_MODE=live` with a real OpenAI key or explicitly select demo.
+   (32+ random characters). Select demo for offline use. Live use requires `APP_MODE=live`, a real provider key and explicit `ALLOW_EXTERNAL_AI=true` after reviewing the [outbound data policy](medium-findings-remediation.md).
 2. Configure `NEXT_PUBLIC_API_URL` to the API origin reachable from the visitor's browser before the
    frontend build. Docker defaults to `http://localhost:8008`; local frontend development defaults to
    `http://localhost:8000`. Set allowed browser origins in `BACKEND_CORS_ORIGINS`.
