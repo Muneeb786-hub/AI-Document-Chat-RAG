@@ -121,22 +121,13 @@ class RAGService:
                               top_k: int = 4, score_threshold: Optional[float] = None,
                               temperature: Optional[float] = None) -> AsyncGenerator[str, None]:
         try:
-            chunks, context = await retrieval_service.retrieve_relevant_chunks(
-                query=query, document_ids=document_ids, top_k=top_k, score_threshold=score_threshold,
+            response = await self.query_rag_sync(
+                query=query, document_ids=document_ids, top_k=top_k,
+                score_threshold=score_threshold, temperature=temperature,
             )
-            sources = self.extract_citations(chunks, query)
             yield 'data: {"citations": []}\n\n'
-            answer_parts = []
-            if settings.APP_MODE == "demo" or not chunks:
-                answer = self.demo_excerpts(sources) if settings.APP_MODE == "demo" else self.NO_EVIDENCE
-                answer_parts.append(answer)
-                yield "data: " + json.dumps({"token": answer}) + "\n\n"
-            else:
-                async for token in llm_service.stream_response(self.build_prompt_messages(query, citation_service.format_sources(sources)), temperature):
-                    answer_parts.append(token)
-                    yield "data: " + json.dumps({"token": token}) + "\n\n"
-            citations = self.answer_citations(sources, ''.join(answer_parts)) if sources else []
-            yield "data: " + json.dumps({"citations": [citation.model_dump() for citation in citations]}) + "\n\n"
+            yield "data: " + json.dumps({"token": response.answer}) + "\n\n"
+            yield "data: " + json.dumps({"citations": [citation.model_dump() for citation in response.citations]}) + "\n\n"
             yield "data: [DONE]\n\n"
         except AppException as exc:
             yield "data: " + json.dumps({"error": {"code": exc.error_code, "message": exc.detail}}) + "\n\n"
@@ -147,13 +138,13 @@ class RAGService:
     async def query_rag_sync(self, query: str, document_ids: Optional[List[str]] = None,
                              top_k: int = 4, score_threshold: Optional[float] = None,
                              temperature: Optional[float] = None) -> ChatQueryResponse:
-        chunks, context = await retrieval_service.retrieve_relevant_chunks(
+        chunks, _ = await retrieval_service.retrieve_relevant_chunks(
             query=query, document_ids=document_ids, top_k=top_k, score_threshold=score_threshold,
         )
         sources = self.extract_citations(chunks, query)
         if settings.APP_MODE == "demo":
             answer = self.demo_excerpts(sources)
-        elif not chunks:
+        elif not sources:
             answer = self.NO_EVIDENCE
         else:
             answer = await llm_service.generate_response(self.build_prompt_messages(query, citation_service.format_sources(sources)), temperature)

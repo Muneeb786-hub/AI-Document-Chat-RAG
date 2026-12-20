@@ -26,11 +26,13 @@ Demo index identity is unchanged. Never silently reuse vectors made before an ou
 Take a coordinated offline backup before upgrading valuable data. Source/vector directories and
 snapshot roots are tightened to owner-only POSIX access. Run under the same storage owner; do not
 run as root. Existing shared-user filesystem workflows must migrate deliberately. Windows is not a
-supported confined-parser target. macOS native parsing has not been validated to the Linux resource
-boundary; use Docker for the tested deployment path.
+supported confined-parser target. On native macOS, the parent samples the parser's resident memory
+and the worker checks peak resident memory before returning a result. Sampling can miss a brief
+spike while the worker is active. Use the Linux container for syscall confinement and a hard
+address-space limit.
 
-Parser defaults: 10 CPU seconds, 20 wall seconds, 512 MiB address space, at most two child processes,
-and bounded JSON output. A legitimate complex PDF can hit these bounds; errors remain visible and
+Parser defaults: 10 CPU seconds, 20 wall seconds, a 512 MiB memory budget, at most two child
+processes, and bounded JSON output. A legitimate complex PDF can hit these bounds; errors remain visible and
 stored sources can be retried or deleted. The bounds are configurable within validated ranges in
 [settings](../backend/app/core/config.py). No parser timeout substitutes a successful empty result.
 

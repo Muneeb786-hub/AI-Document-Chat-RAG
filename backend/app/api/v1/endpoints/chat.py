@@ -19,7 +19,7 @@ router = APIRouter()
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(rate_limit_chat_dependency)],
     summary="Stream Grounded RAG Chat Response",
-    description="Streams token-by-token answer via Server-Sent Events (SSE) alongside grounded citations.",
+    description="Delivers the validated answer and grounded citations via Server-Sent Events (SSE).",
 )
 async def stream_chat_response(payload: ChatQueryRequest) -> StreamingResponse:
     # 1. Adversarial prompt injection inspection

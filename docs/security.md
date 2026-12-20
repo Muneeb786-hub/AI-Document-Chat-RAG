@@ -16,7 +16,8 @@ source text. Swagger uses the schema to expose its Bearer authorization control.
 ## Live and demo
 
 Live mode requires OpenAI configuration. Embedding and generation failures return errors with safe
-messages; a partial stream ends with an error event and never adds canned text. Demo mode makes no
+messages. The chat endpoint waits for provider completion and quotation validation before sending
+answer text over SSE. A failed provider response or rejected answer sends an error event. Demo mode makes no
 provider requests, stores files/vectors under separate demo directories and shows explicitly labeled
 lexical retrieval excerpts. Legacy fallback-contaminated collections remain untouched but are excluded
 from new searches. Re-ingest source documents to the new model/dimension-specific collection.

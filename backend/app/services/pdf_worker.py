@@ -13,7 +13,8 @@ from pathlib import Path
 def resource_limits(cpu_seconds, memory_bytes, output_limit):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
-    resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
+    if sys.platform != 'darwin':
+        resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
     resource.setrlimit(resource.RLIMIT_FSIZE, (output_limit, output_limit))
 
 
@@ -25,8 +26,8 @@ def close_descriptor_budget():
 def deny_unsafe_syscalls():
     """Linux seccomp allowlist: memory, clocks and existing-descriptor I/O only.
 
-    Install only after trusted imports/warmup. Native macOS keeps resource limits;
-    Linux containers are required for the validated syscall boundary.
+    Install only after trusted imports/warmup. Linux containers are required
+    for the validated syscall boundary.
     """
     if sys.platform != 'linux':
         return
@@ -116,7 +117,12 @@ def main():
                                         'is_scanned_warning':total < 50}}
                     except (fitz.FileDataError, RuntimeError, ValueError):
                         result = {'error':'invalid'}
-    sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode('utf-8'))
+    output = json.dumps(result, ensure_ascii=False).encode('utf-8')
+    # Darwin reports peak resident memory in bytes. Check it even when the
+    # worker finished between the parent's memory samples.
+    if sys.platform == 'darwin' and resource.getrusage(resource.RUSAGE_SELF).ru_maxrss > memory_bytes:
+        output = b'{"error":"memory"}'
+    sys.stdout.buffer.write(output)
 
 
 if __name__ == '__main__':

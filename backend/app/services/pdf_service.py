@@ -1,4 +1,5 @@
 import re
+from contextlib import nullcontext
 from pathlib import Path
 from typing import List, Tuple, Dict, Any
 import json
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 from app.core.logging import logger
 from app.core.config import settings
@@ -32,6 +34,36 @@ class PDFService:
     # Bound parser processes even when callers run ingestion concurrently.
     _slots = threading.BoundedSemaphore(2)
 
+    @staticmethod
+    def _communicate(process: subprocess.Popen, content: bytes | None, memory_bytes: int) -> None:
+        timeout = settings.PDF_TIMEOUT_SECONDS
+        if sys.platform != 'darwin':
+            process.communicate(content, timeout=timeout)
+            return
+
+        # Darwin rejects RLIMIT_AS on supported local hosts. Sample resident
+        # memory while the disposable worker runs and reap it on budget failure.
+        import psutil
+
+        deadline = time.monotonic() + timeout
+        worker = None
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(process.args, timeout)
+            try:
+                process.wait(timeout=min(remaining, 0.05))
+                return
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                if worker is None:
+                    worker = psutil.Process(process.pid)
+                if worker.memory_info().rss > memory_bytes:
+                    raise DocumentProcessingException("PDF processing exceeded its memory budget.")
+            except psutil.NoSuchProcess:
+                pass  # communicate will collect the exit status.
+
     def _run(self, content: bytes, operation: str = "extract"):
         if not content:
             raise InvalidFileException("The uploaded file is empty (0 bytes).")
@@ -40,21 +72,33 @@ class PDFService:
         if not self._slots.acquire(blocking=False):
             raise DocumentProcessingException("PDF processing capacity is busy. Please retry shortly.")
         try:
-            with tempfile.TemporaryDirectory(prefix='rag-parser-') as directory, tempfile.TemporaryFile() as output:
+            # Polling a worker must not interrupt delivery of a multi-buffer PDF.
+            # On macOS pass the bounded input via a disposable file descriptor.
+            input_file = tempfile.TemporaryFile() if sys.platform == 'darwin' else nullcontext(None)
+            with tempfile.TemporaryDirectory(prefix='rag-parser-') as directory, tempfile.TemporaryFile() as output, input_file as source:
+                if source is not None:
+                    source.write(content)
+                    source.seek(0)
+                memory_bytes = settings.PDF_MEMORY_MB * 1024 * 1024
                 command = [sys.executable, '-I', str(Path(__file__).with_name('pdf_worker.py')),
                            operation, str(settings.MAX_FILE_SIZE_MB * 1024 * 1024),
                            str(settings.MAX_PDF_PAGES), str(settings.MAX_EXTRACTED_CHARACTERS),
-                           str(settings.PDF_CPU_SECONDS), str(settings.PDF_MEMORY_MB * 1024 * 1024)]
+                           str(settings.PDF_CPU_SECONDS), str(memory_bytes)]
                 # No API keys, credential registry, storage paths, dotenv or inherited cwd.
-                with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.DEVNULL,
+                with subprocess.Popen(command, stdin=source if source is not None else subprocess.PIPE,
+                                      stdout=output, stderr=subprocess.DEVNULL,
                                       cwd=directory, env={'PATH':os.defpath, 'PYTHONIOENCODING':'utf-8'},
                                       close_fds=True) as process:
                     try:
-                        process.communicate(content, timeout=settings.PDF_TIMEOUT_SECONDS)
+                        self._communicate(process, content if source is None else None, memory_bytes)
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.communicate()
                         raise DocumentProcessingException("PDF processing exceeded its time budget.") from None
+                    except Exception:
+                        process.kill()
+                        process.communicate()
+                        raise
                 if process.returncode != 0:
                     raise DocumentProcessingException("PDF processing failed or exceeded its resource budget.")
                 output.seek(0)
@@ -72,6 +116,7 @@ class PDFService:
                     'invalid': (InvalidFileException, 'Corrupted or invalid PDF format. Unable to parse document.'),
                     'pages': (DocumentProcessingException, 'Document exceeds the maximum supported page count or has no pages.'),
                     'text': (DocumentProcessingException, 'Document exceeds the maximum extracted text size.'),
+                    'memory': (DocumentProcessingException, 'PDF processing exceeded its memory budget.'),
                     'failed': (DocumentProcessingException, 'Failed to extract text from PDF.'),
                 }
                 if result.get('error'):
