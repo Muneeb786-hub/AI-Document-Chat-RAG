@@ -79,13 +79,15 @@ class ChromaVectorStore:
         ]
 
         try:
-            # Upsert into ChromaDB
-            self.collection.upsert(
-                ids=ids,
-                documents=documents,
-                embeddings=embeddings,
-                metadatas=metadatas,
-            )
+            batch_size = self.client.get_max_batch_size()
+            for start in range(0, len(chunks), batch_size):
+                batch = slice(start, start + batch_size)
+                self.collection.upsert(
+                    ids=ids[batch],
+                    documents=documents[batch],
+                    embeddings=embeddings[batch],
+                    metadatas=metadatas[batch],
+                )
             logger.info("Indexed %d chunks in ChromaDB.", len(chunks))
         except Exception as exc:
             logger.error("Vector indexing failed (%s).", type(exc).__name__)

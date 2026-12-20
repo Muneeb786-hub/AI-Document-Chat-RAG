@@ -1,11 +1,56 @@
 """Malformed and interrupted provider results must never become successful evidence."""
+import json
 import types
 from unittest.mock import AsyncMock
 import pytest
 from app.core.config import settings
 from app.core.exceptions import LLMServiceException
-from app.services.llm_service import OpenAILLMService
+from app.models.schemas import DocumentChunk
+from app.services.llm_service import OpenAILLMService, llm_service
 from app.services.embedding_service import OpenAIEmbeddingService
+from app.services.rag_service import rag_service, retrieval_service
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('outcome', ['valid', 'unsupported', 'interrupted', 'refusal'])
+async def test_live_sse_only_emits_completed_validated_answers(monkeypatch, outcome):
+    monkeypatch.setattr(settings, 'APP_MODE', 'live')
+    source = 'Backups are retained for 14 days.'
+    chunk = DocumentChunk(
+        chunk_id='source', doc_id='doc', doc_name='policy.pdf', chunk_index=0,
+        page_number=1, content=source, char_start=0, char_end=len(source),
+        chunking_version='page-spans-v2', similarity_score=1,
+    )
+    monkeypatch.setattr(retrieval_service, 'retrieve_relevant_chunks',
+                        AsyncMock(return_value=([chunk], '')))
+    supported = 'Backups are retained for 14 days [S1].'
+
+    async def provider(*args):
+        if outcome == 'refusal':
+            yield rag_service.NO_EVIDENCE
+            return
+        yield supported
+        if outcome == 'unsupported':
+            yield '\nThe backups are encrypted [S1].'
+        elif outcome == 'interrupted':
+            raise LLMServiceException('Provider stream ended early.')
+
+    monkeypatch.setattr(llm_service, 'stream_response', provider)
+    events = [event[6:].strip() async for event in rag_service.stream_rag_chat('Backup retention?')]
+    if outcome in {'unsupported', 'interrupted'}:
+        assert len(events) == 1
+        assert 'error' in json.loads(events[0])
+        return
+
+    assert events[-1] == '[DONE]'
+    assert json.loads(events[0]) == {'citations': []}
+    answer, citations = map(json.loads, events[1:-1])
+    if outcome == 'refusal':
+        assert answer['token'] == rag_service.NO_EVIDENCE
+        assert citations['citations'] == []
+    else:
+        assert answer['token'] == supported
+        assert citations['citations'][0]['label'] == 'S1'
 
 
 @pytest.mark.asyncio

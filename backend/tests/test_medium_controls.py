@@ -115,6 +115,7 @@ def test_parser_timeout_kills_reaps_and_recovers(tmp_path,monkeypatch):
     assert len(pdf_service.extract_text_from_bytes(create_test_pdf_bytes())[0]) == 2
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Verifies Linux syscall and address-space limits')
 def test_worker_hard_limits_deny_new_files_sockets_and_large_allocations(tmp_path):
     worker=Path(__file__).resolve().parents[1]/'app/services/pdf_worker.py'
     marker=tmp_path/'private-marker'
@@ -139,6 +140,40 @@ print(json.dumps(checks))
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [True,True,True,True,True]
     assert marker.read_text() == 'synthetic-private-file'
+
+
+@pytest.mark.skipif(sys.platform != 'darwin', reason='Verifies native macOS parser supervision')
+def test_macos_parser_accepts_pdf_and_reaps_worker_over_memory_budget(monkeypatch):
+    import app.services.pdf_service as module
+    import fitz
+
+    with fitz.open() as pdf:
+        for _ in range(150):
+            pdf.new_page().insert_text((50, 72), 'Synthetic parser input larger than a pipe buffer.')
+        content = pdf.tobytes()
+    assert len(content) > 32 * 1024
+    pdf_service.validate_bytes(content)
+    assert len(pdf_service.extract_text_from_bytes(content)[0]) == 150
+
+    launch_worker = module.subprocess.Popen
+    workers = []
+
+    def launch(command, **kwargs):
+        process = launch_worker(
+            [sys.executable, '-c', 'import time; data = bytearray(192 * 1024**2); time.sleep(30)'],
+            **kwargs,
+        )
+        workers.append(process)
+        return process
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(settings, 'PDF_MEMORY_MB', 128)
+        scoped.setattr(module.subprocess, 'Popen', launch)
+        with pytest.raises(DocumentProcessingException, match='memory budget'):
+            pdf_service.validate_bytes(content)
+
+    assert workers[0].poll() is not None
+    pdf_service.validate_bytes(content)
 
 
 def test_worker_cpu_budget_terminates_busy_process():

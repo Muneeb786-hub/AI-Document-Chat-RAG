@@ -6,10 +6,10 @@ from httpx import AsyncClient, ASGITransport
 from app.main import app
 from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
-from app.models.schemas import PageExtract
+from app.models.schemas import DocumentChunk, PageExtract
 from app.services.chunking_service import chunking_service
 from app.services.embedding_service import embedding_service
-from app.services.vector_store import vector_store
+from app.services.vector_store import ChromaVectorStore, vector_store
 
 
 def create_sample_pdf_bytes(text_per_page: str, num_pages: int = 2) -> bytes:
@@ -113,6 +113,30 @@ async def test_vector_store_indexing_and_querying():
     # Clean up vectors
     vector_store.delete_chunks_by_document(doc_id)
     assert len(vector_store.get_chunks_by_document(doc_id)) == 0
+
+
+def test_vector_store_writes_and_deletes_more_than_one_chroma_batch(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, 'CHROMA_PERSIST_DIRECTORY', str(tmp_path))
+    store = ChromaVectorStore()
+    limit = store.client.get_max_batch_size()
+    chunks = [
+        DocumentChunk(
+            chunk_id=f'batch-{index}', doc_id='batch-test', doc_name='batch.pdf',
+            page_number=index + 1, chunk_index=index, content=f'Page {index + 1}',
+            char_start=0, char_end=len(f'Page {index + 1}'),
+        )
+        for index in range(limit + 1)
+    ]
+    embeddings = [[1.0, 0.0]] * limit + [[0.0, 1.0]]
+
+    store.add_chunks(chunks, embeddings)
+
+    stored = store.get_chunks_by_document('batch-test')
+    assert stored == [chunk.model_copy(update={'chunking_version': 'legacy'}) for chunk in chunks]
+    last = store.collection.get(ids=[chunks[-1].chunk_id], include=['embeddings'])
+    assert last['embeddings'][0].tolist() == [0.0, 1.0]
+    store.delete_chunks_by_document('batch-test')
+    assert store.count_document_chunks('batch-test') == 0
 
 
 @pytest.mark.asyncio
