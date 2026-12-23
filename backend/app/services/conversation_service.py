@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from app.services.account_service import AccountService, clean_name, database_path
 
 NEW = 'new'  # In place of a conversation ID: start one with this question.
-MAX_CONVERSATIONS, MAX_TURNS, TITLE_LENGTH = 200, 200, 80
+MAX_CONVERSATIONS, MAX_TURNS, TITLE_LENGTH, EARLIER_QUESTIONS = 200, 200, 80, 3
 
 
 def erase_quotes(db, doc_id):
@@ -57,7 +57,15 @@ class ConversationService(AccountService):
         with self.connection(write=False) as db:
             self._check_room(db, member, conversation_id)
 
-    def save(self, member, conversation_id, question, selected, response, mode):
+    def earlier_questions(self, member, conversation_id):
+        """The latest questions, oldest first, as typed. Never answers: they quote documents, which may contain instructions."""
+        with self.connection(write=False) as db:
+            self._owned(db, member, conversation_id)
+            rows = db.execute('SELECT question FROM conversation_turns WHERE conversation_id=? ORDER BY position DESC LIMIT ?',
+                              (conversation_id, EARLIER_QUESTIONS)).fetchall()
+        return [row['question'] for row in reversed(rows)]
+
+    def save(self, member, conversation_id, question, selected, response, mode, searched_for=None):
         """Store one checked answer. The person and every quoted document must still be there."""
         now, turn_id = time.time(), str(uuid.uuid4())
         quoted = sorted({citation.doc_id for citation in response.citations})
@@ -77,9 +85,9 @@ class ConversationService(AccountService):
             else:
                 db.execute('UPDATE conversations SET updated_at=? WHERE id=?', (now, conversation_id))
             position = db.execute('SELECT COALESCE(MAX(position),0)+1 FROM conversation_turns WHERE conversation_id=?', (conversation_id,)).fetchone()[0]
-            db.execute("""INSERT INTO conversation_turns (id,conversation_id,position,question,answer,sources,selected_documents,mode,created_at)
-                VALUES (?,?,?,?,?,?,?,?,?)""", (turn_id, conversation_id, position, question, response.answer,
-                json.dumps([citation.model_dump() for citation in response.citations]), json.dumps(selected or []), mode, now))
+            db.execute("""INSERT INTO conversation_turns (id,conversation_id,position,question,answer,sources,selected_documents,mode,created_at,searched_for)
+                VALUES (?,?,?,?,?,?,?,?,?,?)""", (turn_id, conversation_id, position, question, response.answer,
+                json.dumps([citation.model_dump() for citation in response.citations]), json.dumps(selected or []), mode, now, searched_for))
             db.executemany('INSERT INTO turn_documents VALUES (?,?)', [(turn_id, doc_id) for doc_id in quoted])
         return {'conversation_id': conversation_id, 'turn_id': turn_id}
 

@@ -28,7 +28,7 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
   const openConversation = useCallback((conversation: SavedConversation) => show(conversation.id, savedMessages(conversation)), [show]);
   const isOpen = useCallback((id: string) => conversationRef.current === id, []);
 
-  const sendMessage = useCallback(async (prompt: string) => {
+  const sendMessage = useCallback(async (prompt: string, exactWording = false) => {
     if (!prompt.trim() || abortRef.current || !selectedDocIds.length) return;
     const controller = new AbortController(); abortRef.current = controller;
     const id = crypto.randomUUID();
@@ -49,7 +49,7 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
       const response = await workspaceFetch('/api/v1/chat/stream', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({ query: prompt, document_ids: selectedDocIds, top_k: settings.topK, score_threshold: settings.scoreThreshold, temperature: settings.temperature,
-          ...(saving && { conversation_id: conversationRef.current ?? 'new' }) }),
+          ...(saving && { conversation_id: conversationRef.current ?? 'new', ...(exactWording && { exact_wording: true }) }) }),
       });
       reference = requestReference(response);
       if (!response.ok) throw await responseError(response);
@@ -62,6 +62,8 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
           firstToken ??= performance.now(); text += event.token; update({ content: text });
         }
         if (event.saved && !controller.signal.aborted) { conversationRef.current = event.saved.conversation_id; savedId = event.saved.turn_id; }
+        if (typeof event.searched_for === 'string') update({ searchedFor: event.searched_for, typedQuestion: prompt });
+        if (event.follow_up_failed) update({ followUpFailed: true });
         if (Array.isArray(event.citations)) update({ citations: event.citations });
       }
       if (!completed) throw new Error('The response was interrupted. Please retry.');

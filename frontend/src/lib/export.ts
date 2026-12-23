@@ -23,6 +23,7 @@ export function generateMarkdownReport(
     const timestamp = new Date(msg.timestamp).toLocaleTimeString();
 
     md += `### ${idx + 1}. [${author}] - ${timestamp}\n\n`;
+    if (msg.searchedFor) md += `**Searched for:** ${msg.searchedFor}\n\n`;
     md += `${msg.content}\n\n`;
 
     if (msg.citations && msg.citations.length > 0) {
@@ -91,6 +92,7 @@ export function exportChatAsJSON(messages: ChatMessage[], documents: DocumentIte
       id: m.id,
       role: m.role,
       content: m.content,
+      ...(m.searchedFor && { searched_for: m.searchedFor }),
       timestamp: m.timestamp,
       citations: m.citations || [],
     })),
@@ -159,6 +161,7 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
     html += `
       <div class="message ${cls}">
         <div class="author">${author} (#${idx + 1})</div>
+        ${msg.searchedFor ? `<div class="meta">Searched for: ${escapeHtml(msg.searchedFor)}</div>` : ''}
         <div class="content">${escapeHtml(msg.content)}</div>
     `;
 

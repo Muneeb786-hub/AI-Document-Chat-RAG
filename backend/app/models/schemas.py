@@ -103,6 +103,7 @@ class ChatQueryRequest(BaseModel):
 class ChatStreamRequest(ChatQueryRequest):
     conversation_id: Optional[str] = Field(default=None, min_length=1, max_length=64,
         description="Accounts mode only: save the answer in this conversation, or use 'new' to start one")
+    exact_wording: bool = Field(default=False, description="Search for the question as typed, without completing it from earlier questions")
 
 
 class ChatQueryResponse(BaseModel):
