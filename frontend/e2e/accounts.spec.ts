@@ -122,6 +122,17 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await button(reader, 'Close').click();
   await expect(reader.getByRole('button', { name: /^S1 / })).toHaveCount(0);
 
+  // Every member sees the workspace totals, without costs or other people's counts.
+  await button(reader, 'Account').click();
+  const usage = reader.getByRole('region', { name: 'Workspace usage' });
+  await expect(usage.getByText('0 of 500', { exact: true })).toBeVisible();
+  await expect(usage.getByText(/^[1-9]\d* of 100$/)).toBeVisible();
+  await expect(usage.getByText(/of 500 MB$/)).toBeVisible();
+  await expect(usage).not.toContainText('$');
+  await expect(usage).not.toContainText(admin);
+  expect(await fitsWidth(reader)).toBe(true);
+  await button(reader, 'Close').click();
+
   // The same link cannot be used again.
   const second = await context.newPage();
   await second.goto(link);

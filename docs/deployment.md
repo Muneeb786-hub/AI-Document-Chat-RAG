@@ -161,7 +161,7 @@ docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
   python -m operations.accounts upgrade --vectors /app/data/chroma_db/demo --snapshot /private/before-upgrade
 ```
 
-It adds tables and leaves existing records as they are. The previous release cannot open an updated
+It works from any earlier accounts release, adds tables and leaves existing records as they are. Usage counts start at zero. The previous release cannot open an updated
 workspace; to go back, restore the snapshot into empty storage.
 
 ### Helping people later

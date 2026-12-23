@@ -86,6 +86,10 @@ def main():
     with call('/documents', **member) as response:
         rows = json.load(response)['documents']
     assert [(row['id'], row['content_sha256']) for row in rows] == [(documents['alice']['id'], documents['alice']['content_sha256'])]
+    def usage():
+        with call('/workspace/usage', **member) as response:
+            return json.load(response)
+    assert (usage()['questions']['limit'], usage()['documents']['used'], usage()['storage_bytes']['used'] > 0) == (500, 1, True)
     query = {'query': 'private backups', 'score_threshold': 0}
     for owner, expected in (('alice', True), ('bob', False)):
         with call('/documents/query', query | {'document_ids': [documents[owner]['id']]}, 'POST', **member) as response:
@@ -93,6 +97,9 @@ def main():
     refused(404, f"/documents/{documents['bob']['id']}/chunks", **member)
     refused(404, f"/documents/{documents['bob']['id']}", method='DELETE', **member)
     call(f"/documents/{documents['alice']['id']}", method='DELETE', **member).close()
+    assert (usage()['documents']['used'], usage()['storage_bytes']['used']) == (0, 0), 'Deleting a document must free its space'
+    guard = 'from app.core.config import settings as s; assert not s.PAID_AI_ENABLED and s.MONTHLY_AI_BUDGET_USD == 0'
+    subprocess.run(COMPOSE + ['exec', '-T', 'backend', 'python', '-c', guard], env=environment, check=True)
     assert saved_answer() is None, 'A saved answer still quotes a deleted document'
     call('/auth/sign-out', method='POST', cookie=cookie).close()
     refused(401, '/auth/me', cookie=cookie)

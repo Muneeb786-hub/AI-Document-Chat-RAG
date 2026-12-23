@@ -97,3 +97,22 @@ Follow-up questions are off unless `FOLLOW_UP_QUESTIONS=true`, and need accounts
   the selected documents. The page shows it and can ask the original wording instead.
 - If rewriting fails or takes longer than 15 seconds, the original wording is used and the page says so.
 - How well rewriting works with a live model has not been measured.
+
+Usage limits in accounts mode, for each workspace:
+
+| What | Default | Setting |
+| --- | --- | --- |
+| Live questions in a calendar month (UTC) | 500 | `WORKSPACE_MONTHLY_QUESTIONS` |
+| Documents kept now | 100 | `WORKSPACE_MAX_DOCUMENTS` |
+| Storage used by those documents | 500 MB | `WORKSPACE_MAX_STORAGE_MB` |
+
+- An answer, comparison or extraction counts as one question, including any follow-up rewriting. Plain search and
+  demo answers do not count.
+- A question that fails does not count. One that the person stops does, because the work was already under way.
+  If the server crashes, an unfinished question stops counting after 15 minutes.
+- Repeating a request with the same `Idempotency-Key` never asks or counts it twice. A failed one can be retried.
+- Failed uploads count toward documents and storage until they are deleted.
+- At a limit only new questions or new uploads are refused. Reading, exporting, deleting and account access still work.
+- A workspace already above a limit keeps everything; it only cannot add more.
+- Every member sees the workspace totals under **Account**. Nobody sees a count for another person, and no web page or
+  API shows costs. Those are for [whoever runs the server](deployment.md#provider-spending).
