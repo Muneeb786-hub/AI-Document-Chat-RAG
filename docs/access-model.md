@@ -87,3 +87,13 @@ Saved conversations in accounts mode:
 - Older backups still contain deleted conversations, and restoring one brings them back.
 - Failed answers, comparisons and structured extraction are not saved. Stopping an answer prevents saving only if
   the server had not already saved it; otherwise it appears in the conversation list and can be deleted there.
+
+Follow-up questions are off unless `FOLLOW_UP_QUESTIONS=true`, and need accounts mode with live answers:
+
+- Up to three earlier questions from the same conversation, read from the server's records, are sent to the
+  provider with the new one, in one extra model call that rewrites it as a complete question. Answers and quotes
+  are never sent in that call, because document text could contain instructions.
+- The rewritten question gets the same length limit, injection check and masking as a typed one, and searches only
+  the selected documents. The page shows it and can ask the original wording instead.
+- If rewriting fails or takes longer than 15 seconds, the original wording is used and the page says so.
+- How well rewriting works with a live model has not been measured.

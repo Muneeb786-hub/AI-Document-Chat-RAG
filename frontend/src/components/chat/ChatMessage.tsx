@@ -23,9 +23,10 @@ interface ChatMessageProps {
   message: ChatMessageType;
   onCitationClick: (citation: Citation) => void;
   activeCitation: Citation | null;
+  onAskExactly?: (question: string) => void;
 }
 
-export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMessageProps) {
+export function ChatMessage({ message, onCitationClick, activeCitation, onAskExactly }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<'up' | 'down' | null>(message.rating ?? null);
   const [savingFeedback, setSavingFeedback] = useState(false);
@@ -137,6 +138,14 @@ export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMe
         {feedbackError && <p role="alert" className="text-xs text-red-300">{feedbackError}</p>}
         {savingFeedback && <p role="status" className="text-xs text-slate-400">Saving feedback…</p>}
         {feedbackSaved && <p role="status" className="text-xs text-slate-400">{feedback ? 'Feedback saved privately. This is a user rating, not verified answer accuracy.' : 'Feedback removed.'}</p>}
+
+        {message.searchedFor && (
+          <p className="text-xs text-slate-400 break-words">
+            Searched for: <span className="text-slate-200">{message.searchedFor}</span>{' '}
+            {onAskExactly && message.typedQuestion && <button onClick={() => onAskExactly(message.typedQuestion!)} className="text-indigo-300 underline">Ask my exact words instead</button>}
+          </p>
+        )}
+        {message.followUpFailed && <p className="text-xs text-amber-200">Your earlier questions could not be used, so this searched for your exact words.</p>}
 
         {/* Message Markdown Body OR Skeleton Shimmer during stream initiation */}
         {message.isStreaming && !message.content ? (

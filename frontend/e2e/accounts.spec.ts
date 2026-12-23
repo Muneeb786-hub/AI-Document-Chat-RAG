@@ -92,6 +92,26 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await reader.getByRole('button', { name: /^S1 demo_transformer_excerpt/ }).click();
   await expect(reader.locator('mark').first()).toBeVisible();
   await reader.getByRole('button', { name: 'Close source inspector' }).click();
+
+  // Rewriting needs a live provider, so the server's reply is scripted here. Its own tests cover the rest.
+  const asked: Record<string, unknown>[] = [];
+  await reader.route('**/chat/stream', route => {
+    asked.push(route.request().postDataJSON());
+    const events = asked.length === 1 ? [{ searched_for: 'What does attention project?' }, { token: 'First' }] : [{ follow_up_failed: true }, { token: 'Second' }];
+    return route.fulfill({ contentType: 'text/event-stream', body: [...events.map(event => JSON.stringify(event)), '[DONE]'].map(data => `data: ${data}\n\n`).join('') });
+  });
+  await button(reader, 'Expand Document Sidebar (Cmd+B)').click();
+  await reader.getByTitle('Include in RAG query').first().click();
+  await button(reader, 'Collapse Sidebar (Cmd+B)').click();
+  await reader.getByRole('textbox').fill('And that?');
+  await reader.getByRole('textbox').press('Enter');
+  await expect(reader.getByText('What does attention project?')).toBeVisible();
+  await button(reader, 'Ask my exact words instead').click();
+  await expect(reader.getByText('Your earlier questions could not be used')).toBeVisible();
+  expect(asked.map(body => [body.query, body.exact_wording])).toEqual([['And that?', undefined], ['And that?', true]]);
+  expect(asked[0].conversation_id).toBe(asked[1].conversation_id);
+  await reader.unroute('**/chat/stream');
+
   await button(page, 'Conversations').click();
   await expect(page.getByText('No saved conversations yet')).toBeVisible();
   await button(page, 'Close').click();

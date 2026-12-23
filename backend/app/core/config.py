@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     PDF_CPU_SECONDS: int = Field(default=10, ge=1, le=60)
     PDF_MEMORY_MB: int = Field(default=512, ge=128, le=2048)
     ALLOW_EXTERNAL_AI: bool = False
+    FOLLOW_UP_QUESTIONS: bool = False
     MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
     MAX_EXTRACTED_CHARACTERS: int = Field(default=2_000_000, ge=1000)
 

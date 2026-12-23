@@ -12,6 +12,7 @@ interface ChatContainerProps {
   activeCitation: Citation | null;
   selectedDocCount: number;
   onSendMessage: (text: string) => void;
+  onAskExactly: (question: string) => void;
   onStopStreaming: () => void;
   onCitationClick: (citation: Citation) => void;
 }
@@ -53,6 +54,7 @@ export function ChatContainer({
   activeCitation,
   selectedDocCount,
   onSendMessage,
+  onAskExactly,
   onStopStreaming,
   onCitationClick,
 }: ChatContainerProps) {
@@ -77,6 +79,7 @@ export function ChatContainer({
             key={message.id}
             message={message}
             onCitationClick={onCitationClick}
+            onAskExactly={isStreaming || !selectedDocCount ? undefined : onAskExactly}
             activeCitation={activeCitation}
           />
         ))}

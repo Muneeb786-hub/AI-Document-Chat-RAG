@@ -13,7 +13,7 @@ from app.services.rag_service import rag_service
 from app.services.security_service import security_service
 from app.core.config import settings
 from app.core.identity import current_member
-from app.services.conversation_service import conversation_service
+from app.services.conversation_service import NEW, conversation_service
 from app.core.rate_limiter import rate_limit_chat_dependency
 
 router = APIRouter()
@@ -38,16 +38,20 @@ async def stream_chat_response(payload: ChatStreamRequest) -> StreamingResponse:
     # 2. Input sanitization and length bounds
     sanitized_query = security_service.sanitize_user_query(payload.query)
 
-    save = None
+    save, earlier = None, []
     if payload.conversation_id is not None:
         if settings.ACCESS_MODE != "accounts":
             raise HTTPException(400, "Saved conversations need accounts mode.")
         service, member = conversation_service(), current_member()
         await asyncio.to_thread(service.check, member, payload.conversation_id)
 
-        async def save(response):
+        if (settings.FOLLOW_UP_QUESTIONS and settings.APP_MODE == "live" and not payload.exact_wording
+                and payload.conversation_id != NEW):
+            earlier = await asyncio.to_thread(service.earlier_questions, member, payload.conversation_id)
+
+        async def save(response, searched_for):
             return await asyncio.to_thread(service.save, member, payload.conversation_id, sanitized_query, payload.document_ids,
-                                           response, settings.APP_MODE)
+                                           response, settings.APP_MODE, searched_for)
 
     return StreamingResponse(
         rag_service.stream_rag_chat(
@@ -57,6 +61,7 @@ async def stream_chat_response(payload: ChatStreamRequest) -> StreamingResponse:
             score_threshold=payload.score_threshold,
             temperature=payload.temperature,
             save=save,
+            earlier_questions=earlier,
         ),
         media_type="text/event-stream",
         headers={

@@ -39,6 +39,11 @@ export interface ChatMessage {
   metrics?: GenerationMetrics;
   feedbackDocumentIds?: string[];
   rating?: 'up' | 'down' | null;
+  /** The complete question the server searched for, when it differs from the one typed. */
+  searchedFor?: string;
+  /** The question as typed, to ask again without completing it. */
+  typedQuestion?: string;
+  followUpFailed?: boolean;
 }
 
 export interface RAGSettings {

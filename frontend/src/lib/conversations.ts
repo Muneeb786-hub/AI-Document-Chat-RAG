@@ -18,7 +18,8 @@ export function savedMessages(conversation: SavedConversation): ChatMessage[] {
       { id: `${turn.id}-question`, role: 'user', content: turn.question, timestamp },
       turn.answer === null
         ? { id: turn.id, role: 'assistant', content: ERASED_ANSWER, timestamp }
-        : { id: turn.id, role: 'assistant', content: turn.answer, timestamp, citations: turn.sources, feedbackDocumentIds: turn.selected_documents, rating: turn.rating },
+        : { id: turn.id, role: 'assistant', content: turn.answer, timestamp, citations: turn.sources, feedbackDocumentIds: turn.selected_documents, rating: turn.rating,
+            ...(turn.searched_for && { searchedFor: turn.searched_for, typedQuestion: turn.question }) },
     ];
   });
 }

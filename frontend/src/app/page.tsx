@@ -170,6 +170,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
             activeCitation={activeCitation}
             selectedDocCount={selectedDocIds.length}
             onSendMessage={sendMessage}
+            onAskExactly={question => void sendMessage(question, true)}
             onStopStreaming={stopStreaming}
             onCitationClick={handleCitationClick}
           />
