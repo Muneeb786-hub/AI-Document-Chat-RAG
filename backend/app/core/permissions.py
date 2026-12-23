@@ -45,6 +45,7 @@ ROUTES = {
     ('DELETE', '/documents/{doc_id}'): WRITE,
     ('POST', '/workspace/leave'): MEMBER,
     ('PATCH', '/workspace'): MANAGE,
+    ('GET', '/workspace/usage'): READ,
     ('GET', '/workspace/members'): MANAGE,
     ('PATCH', '/workspace/members/{user_id}'): MANAGE,
     ('DELETE', '/workspace/members/{user_id}'): MANAGE,

@@ -8,6 +8,7 @@ from app.core.exceptions import InvalidFileException
 from app.core.security import sanitize_filename
 from app.services.pdf_service import pdf_service
 from app.core.rate_limiter import rate_limit_upload_dependency, rate_limit_chat_dependency
+from app.services.usage_service import CountedQuestion, counted_question
 from app.models.schemas import (
     DocumentItem,
     ChunkListResponse,
@@ -228,7 +229,7 @@ async def load_sample_document() -> DocumentUploadResponse:
     summary="Cross-Document Comparative Analysis",
     description="Compares findings, metrics, and methodology across two or more selected documents.",
 )
-async def compare_documents_endpoint(payload: DocumentCompareRequest) -> DocumentCompareResponse:
+async def compare_documents_endpoint(payload: DocumentCompareRequest, question: CountedQuestion = Depends(counted_question)) -> DocumentCompareResponse:
     from app.services.rag_service import rag_service
 
     if len(payload.document_ids) < 2:
@@ -245,8 +246,9 @@ async def compare_documents_endpoint(payload: DocumentCompareRequest) -> Documen
                 detail=f"Document with ID '{d_id}' not found in registered corpus.",
             )
 
-    return await rag_service.compare_documents(
-        document_ids=payload.document_ids,
-        comparison_topic=payload.comparison_topic or "Key findings and metrics",
-        top_k_per_doc=payload.top_k_per_doc,
-    )
+    async with question:
+        return await rag_service.compare_documents(
+            document_ids=payload.document_ids,
+            comparison_topic=payload.comparison_topic or "Key findings and metrics",
+            top_k_per_doc=payload.top_k_per_doc,
+        )

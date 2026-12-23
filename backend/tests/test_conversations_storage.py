@@ -43,10 +43,10 @@ class Store:
         finally:
             db.close()
 
-    def make_old(self):
-        for table in ('turn_documents', 'conversation_turns', 'conversations'):
+    def make_old(self, version=FIRST_ACCOUNT_SCHEMA):
+        for table in ('question_uses',) + (('turn_documents', 'conversation_turns', 'conversations') if version == FIRST_ACCOUNT_SCHEMA else ()):
             self.sql(f'DROP TABLE {table}')
-        self.sql(f'PRAGMA user_version={FIRST_ACCOUNT_SCHEMA}')
+        self.sql(f'PRAGMA user_version={version}')
 
     def member(self, user=None, role='admin'):
         return Member(self.workspace, user or self.ann, role)
@@ -90,10 +90,26 @@ def test_upgrade_adds_tables_and_keeps_every_record(store):
     assert store.dump() == done
 
 
-def test_upgraded_and_new_workspaces_have_the_same_tables(store, tmp_path):
+def test_upgrading_the_previous_release_keeps_saved_conversations(store):
+    store.document('d1')
+    store.turn('t1', store.ann, ['d1'])
+    store.make_old(4)
+    tables = ('users', 'workspaces', 'memberships', 'documents', 'conversations', 'conversation_turns', 'turn_documents')
+    before = {table: store.sql(f'SELECT * FROM {table}') for table in tables}
+    with pytest.raises(RuntimeError, match='upgrade'):
+        DocumentRepository(store.vectors / 'documents.sqlite3', accounts=True)
+    backup(store.vectors, store.uploads, store.snapshot)
+    accounts.upgrade(store.vectors, store.snapshot)
+    assert {table: store.sql(f'SELECT * FROM {table}') for table in tables} == before
+    assert store.sql("SELECT action FROM audit_events WHERE action LIKE '%enabled'") == [('question_limits_enabled',)]
+    DocumentRepository(store.vectors / 'documents.sqlite3', accounts=True)
+
+
+@pytest.mark.parametrize('version', [3, 4])
+def test_upgraded_and_new_workspaces_have_the_same_tables(store, version):
     query = "SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name"
     fresh = store.sql(query)
-    store.make_old()
+    store.make_old(version)
     backup(store.vectors, store.uploads, store.snapshot)
     accounts.upgrade(store.vectors, store.snapshot)
     assert store.sql(query) == fresh

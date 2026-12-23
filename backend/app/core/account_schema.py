@@ -4,8 +4,8 @@ import re
 import unicodedata
 
 TOKEN_SCHEMA = 2
-ACCOUNT_SCHEMA = 4
-FIRST_ACCOUNT_SCHEMA = 3  # Without saved conversations; `python -m operations.accounts upgrade` adds them.
+ACCOUNT_SCHEMA = 5
+FIRST_ACCOUNT_SCHEMA = 3  # `python -m operations.accounts upgrade` adds saved conversations (4) and question counts (5).
 INVITATION_SECONDS = 72 * 3600
 
 ACCOUNT_TABLES = (
@@ -122,6 +122,19 @@ CONVERSATION_TABLES = (
         doc_id TEXT NOT NULL REFERENCES documents(id),
         PRIMARY KEY(turn_id,doc_id))""",
     'CREATE INDEX turn_documents_document ON turn_documents(doc_id)',
+)
+
+# One row per live question, without its text or who asked it. A repeated request keeps its key, so it counts once.
+QUESTION_TABLES = (
+    """CREATE TABLE question_uses (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        request_key TEXT NOT NULL,
+        attempt TEXT NOT NULL,
+        month TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('pending','counted','released')),
+        started_at REAL NOT NULL,
+        PRIMARY KEY(workspace_id,request_key))""",
+    'CREATE INDEX question_uses_month ON question_uses(workspace_id,month,state)',
 )
 
 
