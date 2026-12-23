@@ -9,6 +9,7 @@ from fastapi import Header, HTTPException
 from app.core.config import settings
 from app.core.identity import Member, current_member
 from app.core.logging import logger
+from app.core.plans import plan_of
 from app.core.spending import month_of, next_month
 from app.services.account_service import AccountService, database_path
 
@@ -26,11 +27,11 @@ def stored(db, workspace_id):
 
 def check_room(db, workspace_id, size):
     """Run in the transaction that adds the document, so two uploads cannot both take the last place."""
-    count, used = stored(db, workspace_id)
-    if count >= settings.WORKSPACE_MAX_DOCUMENTS:
-        raise HTTPException(409, f'This workspace already has {settings.WORKSPACE_MAX_DOCUMENTS} documents. Delete one to add another.')
-    if used + size > settings.WORKSPACE_MAX_STORAGE_MB * MEGABYTE:
-        raise HTTPException(409, f'This file does not fit in the workspace storage of {settings.WORKSPACE_MAX_STORAGE_MB} MB. Delete a document to make room.')
+    (count, used), plan = stored(db, workspace_id), plan_of(db, workspace_id)
+    if count >= plan.documents:
+        raise HTTPException(409, f'This workspace has reached its limit of {plan.documents} documents. Delete some to add another.')
+    if used + size > plan.storage_mb * MEGABYTE:
+        raise HTTPException(409, f'This file does not fit in the workspace storage of {plan.storage_mb} MB. Delete a document to make room.')
 
 
 class UsageService(AccountService):
@@ -48,9 +49,10 @@ class UsageService(AccountService):
             earlier = db.execute('SELECT state,started_at FROM question_uses WHERE workspace_id=? AND request_key=?', (member.workspace_id, key)).fetchone()
             if earlier and (earlier['state'] == 'counted' or (earlier['state'] == 'pending' and earlier['started_at'] > now - PENDING_SECONDS)):
                 raise HTTPException(409, 'This question was already received, so it was not asked or counted again.')
-            if self._used(db, member.workspace_id, now) >= settings.WORKSPACE_MONTHLY_QUESTIONS:
+            allowed = plan_of(db, member.workspace_id).questions
+            if self._used(db, member.workspace_id, now) >= allowed:
                 day = time.strftime('%d %B %Y', time.gmtime(next_month(now))).lstrip('0')
-                raise HTTPException(429, f'This workspace has used its {settings.WORKSPACE_MONTHLY_QUESTIONS} questions for this month. '
+                raise HTTPException(429, f'This workspace has used its {allowed} questions for this month. '
                                          f'More are available from {day} (UTC). You can still read, export and delete.')
             attempt = str(uuid.uuid4())
             db.execute("INSERT OR REPLACE INTO question_uses VALUES (?,?,?,?,'pending',?)", (member.workspace_id, key, attempt, month_of(now), now))
@@ -66,11 +68,12 @@ class UsageService(AccountService):
         now = time.time()
         with self.connection(write=False) as db:
             count, size = stored(db, member.workspace_id)
-            questions = self._used(db, member.workspace_id, now)
+            questions, plan = self._used(db, member.workspace_id, now), plan_of(db, member.workspace_id)
         return {
-            'questions': {'used': questions, 'limit': settings.WORKSPACE_MONTHLY_QUESTIONS, 'resets_at': next_month(now)},
-            'documents': {'used': count, 'limit': settings.WORKSPACE_MAX_DOCUMENTS},
-            'storage_bytes': {'used': size, 'limit': settings.WORKSPACE_MAX_STORAGE_MB * MEGABYTE},
+            'questions': {'used': questions, 'limit': plan.questions, 'resets_at': next_month(now)},
+            'documents': {'used': count, 'limit': plan.documents},
+            'storage_bytes': {'used': size, 'limit': plan.storage_mb * MEGABYTE},
+            'simulated_plan': plan.name if settings.SIMULATED_BILLING else None,
             'live': settings.APP_MODE == 'live',
         }
 

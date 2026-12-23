@@ -44,7 +44,8 @@ class Store:
             db.close()
 
     def make_old(self, version=FIRST_ACCOUNT_SCHEMA):
-        for table in ('question_uses',) + (('turn_documents', 'conversation_turns', 'conversations') if version == FIRST_ACCOUNT_SCHEMA else ()):
+        newer = {6: ('billing_events', 'workspace_plans'), 5: ('question_uses',), 4: ('turn_documents', 'conversation_turns', 'conversations')}
+        for table in (table for added, tables in newer.items() if added > version for table in tables):
             self.sql(f'DROP TABLE {table}')
         self.sql(f'PRAGMA user_version={version}')
 
@@ -101,11 +102,11 @@ def test_upgrading_the_previous_release_keeps_saved_conversations(store):
     backup(store.vectors, store.uploads, store.snapshot)
     accounts.upgrade(store.vectors, store.snapshot)
     assert {table: store.sql(f'SELECT * FROM {table}') for table in tables} == before
-    assert store.sql("SELECT action FROM audit_events WHERE action LIKE '%enabled'") == [('question_limits_enabled',)]
+    assert store.sql("SELECT action FROM audit_events WHERE action LIKE '%enabled'") == [('question_limits_enabled',), ('plans_enabled',)]
     DocumentRepository(store.vectors / 'documents.sqlite3', accounts=True)
 
 
-@pytest.mark.parametrize('version', [3, 4])
+@pytest.mark.parametrize('version', [3, 4, 5])
 def test_upgraded_and_new_workspaces_have_the_same_tables(store, version):
     query = "SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name"
     fresh = store.sql(query)

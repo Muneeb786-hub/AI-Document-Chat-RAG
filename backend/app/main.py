@@ -26,6 +26,9 @@ async def lifespan(app: FastAPI):
         await document_service.recover()
         from app.core.identity import prepare_ownership
         prepare_ownership(document_service.repository)
+        if settings.ACCESS_MODE == 'accounts' and settings.SIMULATED_BILLING:
+            from app.services.billing_service import billing_service
+            billing_service().deliver_pending()
         yield
     logger.info("Shutting down %s cleanly.", settings.PROJECT_NAME)
 

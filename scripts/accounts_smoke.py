@@ -49,7 +49,7 @@ def main():
     subprocess.run(COMPOSE + ['up', '-d', '--wait', '--wait-timeout', '180'], env=personal_environment(), check=True)
     documents = {owner: upload(owner) for owner in TOKENS}
 
-    environment = os.environ | {'ACCESS_MODE': 'accounts', 'WORKSPACE_ACCESS_TOKEN': '', 'USER_CREDENTIALS': '', 'OPENAI_API_KEY': ''}
+    environment = os.environ | {'ACCESS_MODE': 'accounts', 'SIMULATED_BILLING': 'true', 'WORKSPACE_ACCESS_TOKEN': '', 'USER_CREDENTIALS': '', 'OPENAI_API_KEY': ''}
     subprocess.run(COMPOSE + ['stop', 'backend'], env=environment, check=True)
     links = subprocess.run(COMPOSE + ['run', '--rm', '--no-deps', '-T', 'backend', 'sh', '-c', MIGRATE], env=environment,
                            input=json.dumps(PEOPLE), stdout=subprocess.PIPE, text=True, check=True).stdout
@@ -75,7 +75,16 @@ def main():
     saved, = [event['saved'] for event in events if 'saved' in event]
     shown, = [event['token'] for event in events if 'token' in event]
 
-    # The session, the documents and the saved conversation must survive a restart.
+    # Migrated workspaces keep the server's limits until an admin starts a simulated subscription.
+    def usage():
+        with call('/workspace/usage', **member) as response:
+            body = json.load(response)
+        return body['simulated_plan'], body['questions']['limit'], body['documents']['limit'], body['documents']['used'], body['storage_bytes']['used'] > 0
+    assert usage() == ('Original limits', 500, 100, 1, True)
+    call('/workspace/billing', {'action': 'team', 'version': 0}, 'POST', **member).close()
+    refused(409, '/workspace/billing', {'action': 'team', 'version': 0}, 'POST', **member)
+
+    # The session, the plan, the documents and the saved conversation must survive a restart.
     subprocess.run(COMPOSE + ['restart', 'backend'], env=environment, check=True)
     subprocess.run(COMPOSE + ['up', '-d', '--wait', '--wait-timeout', '180'], env=environment, check=True)
     def saved_answer():
@@ -86,10 +95,10 @@ def main():
     with call('/documents', **member) as response:
         rows = json.load(response)['documents']
     assert [(row['id'], row['content_sha256']) for row in rows] == [(documents['alice']['id'], documents['alice']['content_sha256'])]
-    def usage():
-        with call('/workspace/usage', **member) as response:
-            return json.load(response)
-    assert (usage()['questions']['limit'], usage()['documents']['used'], usage()['storage_bytes']['used'] > 0) == (500, 1, True)
+    assert usage() == ('Team', 2000, 400, 1, True)
+    call('/workspace/billing', {'action': 'cancel', 'version': 1}, 'POST', **member).close()
+    call('/workspace/billing', {'action': 'period_ended', 'version': 2}, 'POST', **member).close()
+    assert usage() == ('Original limits', 500, 100, 1, True)
     query = {'query': 'private backups', 'score_threshold': 0}
     for owner, expected in (('alice', True), ('bob', False)):
         with call('/documents/query', query | {'document_ids': [documents[owner]['id']]}, 'POST', **member) as response:
@@ -97,7 +106,7 @@ def main():
     refused(404, f"/documents/{documents['bob']['id']}/chunks", **member)
     refused(404, f"/documents/{documents['bob']['id']}", method='DELETE', **member)
     call(f"/documents/{documents['alice']['id']}", method='DELETE', **member).close()
-    assert (usage()['documents']['used'], usage()['storage_bytes']['used']) == (0, 0), 'Deleting a document must free its space'
+    assert usage()[3:] == (0, False), 'Deleting a document must free its space'
     guard = 'from app.core.config import settings as s; assert not s.PAID_AI_ENABLED and s.MONTHLY_AI_BUDGET_USD == 0'
     subprocess.run(COMPOSE + ['exec', '-T', 'backend', 'python', '-c', guard], env=environment, check=True)
     assert saved_answer() is None, 'A saved answer still quotes a deleted document'

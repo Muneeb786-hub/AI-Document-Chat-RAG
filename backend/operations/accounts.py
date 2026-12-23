@@ -14,7 +14,7 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, CONVERSATION_TABLES, DOCUMENT_TABLES, FIRST_ACCOUNT_SCHEMA, QUESTION_TABLES, TOKEN_SCHEMA,
+from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, CONVERSATION_TABLES, DOCUMENT_TABLES, FIRST_ACCOUNT_SCHEMA, PLAN_TABLES, QUESTION_TABLES, TOKEN_SCHEMA,
                                      hash_token, normalize_email)
 from app.core.storage_privacy import private_directory
 from app.core.workspace_lock import WorkspaceLock
@@ -161,13 +161,13 @@ def _issue_link(db, purpose, email, user_id, now):
     return token
 
 
-def _apply(db, people, before, now):
+def _apply(db, people, before, now, base):
     """Runs inside the caller's transaction. Returns one activation token per email address."""
     for table in ('documents', 'feedback', 'feedback_sources'):
         db.execute(f'ALTER TABLE {table} RENAME TO old_{table}')
     for index in ('documents_status', 'documents_owner', 'feedback_document', 'feedback_expiry'):
         db.execute(f'DROP INDEX IF EXISTS {index}')
-    for statement in ACCOUNT_TABLES + DOCUMENT_TABLES + CONVERSATION_TABLES + QUESTION_TABLES:
+    for statement in ACCOUNT_TABLES + DOCUMENT_TABLES + CONVERSATION_TABLES + QUESTION_TABLES + PLAN_TABLES:
         db.execute(statement)
     tokens, owners = {}, {}
     for person in people:
@@ -176,6 +176,7 @@ def _apply(db, people, before, now):
         db.execute("INSERT INTO users (id,email,display_name,status,created_at,updated_at) VALUES (?,?,?,'invited',?,?)",
                    (user, person['email'], person['display_name'], now, now))
         db.execute("INSERT INTO workspaces VALUES (?,?,'active',?)", (workspace, person['workspace'], now))
+        db.execute('INSERT INTO workspace_plans (workspace_id,base) VALUES (?,?)', (workspace, base))
         db.execute("INSERT INTO memberships VALUES (?,?,'admin',?)", (workspace, user, now))
         db.execute('INSERT INTO audit_events (occurred_at,action,subject_user_id,workspace_id,role) VALUES (?,?,?,?,?)',
                    (now, 'workspace_migrated', user, workspace, 'admin'))
@@ -209,7 +210,7 @@ def _write_links(path, app_url, tokens, page='activate'):
         os.fsync(stream.fileno())
 
 
-def _migrate(vectors, mapping, links_output, app_url, check, new=False):
+def _migrate(vectors, mapping, links_output, app_url, check, new=False, base='original'):
     vectors, links_output, app_url = Path(vectors).resolve(), Path(links_output).resolve(), _app_url(app_url)
     path, mapping = vectors / DATABASE if new else _database(vectors), normalize_mapping(mapping)
     if links_output.is_relative_to(vectors):
@@ -226,7 +227,7 @@ def _migrate(vectors, mapping, links_output, app_url, check, new=False):
                 _create_empty_tables(db)
             check(_token_contents(db))
             people, before = _plan(db, mapping)
-            tokens = _apply(db, people, before, int(time.time()))
+            tokens = _apply(db, people, before, int(time.time()), base)
             # Links are saved before the commit: a committed migration always has its links.
             _write_links(links_output, app_url, tokens)
             written = True
@@ -257,11 +258,14 @@ def upgrade(vectors, snapshot):
             if not FIRST_ACCOUNT_SCHEMA <= version < ACCOUNT_SCHEMA:
                 raise ValueError('This workspace does not use accounts')
             _verify_snapshot(snapshot, _full_contents(db), _full_contents)
-            for step, action, tables in ((4, 'conversations_enabled', CONVERSATION_TABLES), (5, 'question_limits_enabled', QUESTION_TABLES)):
+            for step, action, tables in ((4, 'conversations_enabled', CONVERSATION_TABLES), (5, 'question_limits_enabled', QUESTION_TABLES),
+                                          (6, 'plans_enabled', PLAN_TABLES)):
                 if version < step:
                     for statement in tables:
                         db.execute(statement)
                     db.execute('INSERT INTO audit_events (occurred_at,action) VALUES (?,?)', (int(time.time()), action))
+            # Every workspace from before plans keeps the limits it has now.
+            db.execute("INSERT INTO workspace_plans (workspace_id,base) SELECT id,'original' FROM workspaces")
             db.execute(f'PRAGMA user_version={ACCOUNT_SCHEMA}')
             db.execute('COMMIT')
         except BaseException:
@@ -276,7 +280,7 @@ def create_first_admin(vectors, email, links_output, app_url):
         if current:
             raise ValueError('This workspace already holds documents. Use migrate instead')
     vectors = private_directory(vectors)
-    return _migrate(vectors, {'legacy': email}, links_output, app_url, require_empty, new=not (vectors / DATABASE).exists())
+    return _migrate(vectors, {'legacy': email}, links_output, app_url, require_empty, new=not (vectors / DATABASE).exists(), base='free')
 
 
 def _create_empty_tables(db):

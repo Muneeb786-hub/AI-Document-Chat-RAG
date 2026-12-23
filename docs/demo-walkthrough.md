@@ -33,6 +33,21 @@ step for a deterministic no-evidence demonstration; do not promise semantic answ
 A failed provider stream is tested locally by browser interception, not by sending paid requests.
 Do not present those injected test responses as real provider outages.
 
+## Plans and simulated billing
+
+This part needs a separate, disposable accounts workspace. Everything runs locally with synthetic data and costs nothing.
+
+1. Follow [New installation](deployment.md#new-installation), adding `SIMULATED_BILLING=true` to the first `export` line.
+2. Sign in and open **Account**. The workspace is on Free: 50 questions, 10 documents and 50 MB.
+3. Choose **Switch to Pro**, then **Switch to Team**. The limits rise at once and usage carries over.
+4. Choose **Simulate failed payment**, then **Simulate successful payment**. The plan stays throughout.
+5. Choose **Switch to Pro**. Team stays until you choose **End billing period**.
+6. Choose **Cancel plan**, then **End billing period**. The workspace returns to Free and no document is deleted.
+7. Invite a reader from **Members**. They see the plan and usage, but no billing controls.
+
+Say clearly that the prices and payments are simulated. Demo answers do not count as questions, so to show a limit being
+reached, upload more than 10 small PDFs on Free: the eleventh is refused, and the others can still be read and deleted.
+
 ## Restart and reproduce
 
 ```sh

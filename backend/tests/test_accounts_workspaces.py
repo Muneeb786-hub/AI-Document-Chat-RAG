@@ -76,6 +76,7 @@ class World:
         self.a = (await self.ann('GET', '/auth/me')).json()['workspaces'][0]['id']
         self.b = str(uuid.uuid4())
         self.sql("INSERT INTO workspaces VALUES (?,'Workspace B','active',1)", self.b)
+        self.sql("INSERT INTO workspace_plans (workspace_id,base) VALUES (?,'free')", self.b)
         self.sql("INSERT INTO memberships VALUES (?,?,'admin',1)", self.b, self.ann.id)
         self.ed = await self.join(self.ann, self.a, 'ed@example.test', 'editor')
         self.rae = await self.join(self.ann, self.a, 'rae@example.test', 'reader')

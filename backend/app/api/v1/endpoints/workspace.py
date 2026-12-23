@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.identity import current_member
 from app.core.sessions import accounts_only
+from app.services.billing_service import billing_service
 from app.services.usage_service import usage_service
 from app.services.workspace_service import workspace_service
 
@@ -30,6 +31,11 @@ class Invite(_Body):
     role: Role
 
 
+class SimulatedAction(_Body):
+    action: Literal['pro', 'team', 'cancel', 'payment_failed', 'payment_succeeded', 'period_ended']
+    version: int = Field(ge=0)
+
+
 async def _call(method, *arguments):
     return await asyncio.to_thread(getattr(workspace_service(), method), current_member(), *arguments)
 
@@ -43,6 +49,17 @@ async def rename(body: Rename):
 async def usage():
     """Totals for the whole workspace: never a count per person, and never a cost."""
     return await asyncio.to_thread(usage_service().summary, current_member())
+
+
+@router.get('/billing')
+async def billing():
+    return await asyncio.to_thread(billing_service().state, current_member())
+
+
+@router.post('/billing')
+async def simulate_billing(body: SimulatedAction):
+    """Demonstration only: scripted subscription events. Nothing is charged."""
+    return await asyncio.to_thread(billing_service().act, current_member(), body.action, body.version)
 
 
 @router.get('/members')

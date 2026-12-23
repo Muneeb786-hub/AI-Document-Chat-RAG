@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     WORKSPACE_MONTHLY_QUESTIONS: int = Field(default=500, ge=0)
     WORKSPACE_MAX_DOCUMENTS: int = Field(default=100, ge=0)
     WORKSPACE_MAX_STORAGE_MB: int = Field(default=500, ge=0)
+    # Demonstration plans that admins switch between; see core/plans.py. Off: every workspace has the limits above.
+    SIMULATED_BILLING: bool = False
     MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
     MAX_EXTRACTED_CHARACTERS: int = Field(default=2_000_000, ge=1000)
 
