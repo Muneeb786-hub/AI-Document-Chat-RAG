@@ -25,6 +25,7 @@ excerpts, not generated model answers. No customer documents or provider keys ar
 - Inspect exact page-relative Unicode offsets and highlighted snippets through stable source labels.
 - Stream live-provider answers with source-reference validation; surface outages and incomplete streams.
 - Sign in with accounts, switch workspaces, invite people, and give each a reader, editor or admin role.
+- Reopen, rename, export or delete your own saved conversations; nobody else in the workspace can read them.
 - Or use access tokens: one shared corpus, or personal credentials with private corpora.
 - Compare retrieved evidence by document ID and save private, client-reported response feedback.
 - Parse PDFs in bounded child processes, with Linux syscall confinement in the supported containers.
@@ -37,8 +38,8 @@ Live natural-language answers and comparisons now accept only validated source q
 Comparison tables contain retrieved excerpts, not inferred metrics. Structured extraction is
 schema-validated but explicitly unverified at the field-support level. **OCR and general semantic
 claim verification are not implemented.** Quotation validation checks source fidelity; it does not
-prove question relevance or real-world truth. Chat history remains memory-only; saved feedback does
-not store raw questions or answers.
+prove question relevance or real-world truth. In accounts mode conversations are saved privately for each
+person; in token modes chat history stays in the browser tab. Feedback does not store questions or answers.
 
 ## Try it without provider costs
 

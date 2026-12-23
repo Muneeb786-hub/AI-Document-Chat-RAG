@@ -33,7 +33,7 @@ export function AccountDialog({ account, workspace, onLeft, onClose }: {
         </section>
         <section className="space-y-3 border-t border-slate-800 pt-4">
           <h3 className="text-sm font-semibold">Leave {workspace.name}</h3>
-          <p className="text-sm text-slate-400">You lose access at once. Documents you uploaded stay in the workspace.</p>
+          <p className="text-sm text-slate-400">You lose access at once, and your saved conversations here are erased. Documents you uploaded stay in the workspace.</p>
           <ErrorText>{leaving.error}</ErrorText>
           {confirming ? (
             <div className="flex flex-wrap gap-2">

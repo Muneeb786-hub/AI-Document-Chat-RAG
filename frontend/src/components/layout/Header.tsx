@@ -6,6 +6,8 @@ import {
   Database,
   FileText,
   Trash2,
+  MessagesSquare,
+  Plus,
   Code2,
   Cpu,
   ShieldCheck,
@@ -32,6 +34,7 @@ interface HeaderProps {
   onOpenCommandPalette?: () => void;
   onOpenSettings?: () => void;
   signedIn?: boolean;
+  onOpenConversations?: () => void;
 }
 
 const THEMES = [
@@ -56,6 +59,7 @@ export function Header({
   onOpenCommandPalette,
   onOpenSettings,
   signedIn = false,
+  onOpenConversations,
 }: HeaderProps) {
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -240,6 +244,18 @@ export function Header({
           )}
         </div>
 
+        {onOpenConversations && (
+          <button
+            type="button"
+            onClick={onOpenConversations}
+            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-lg transition-all shadow-sm"
+            title="Your saved conversations" aria-label="Conversations"
+          >
+            <MessagesSquare className="w-3.5 h-3.5 text-indigo-400" />
+            <span className="hidden md:inline">Conversations</span>
+          </button>
+        )}
+
         {/* Settings Button */}
         {onOpenSettings && (
           <button
@@ -312,11 +328,11 @@ export function Header({
         {/* Clear Chat */}
         <button
           onClick={onClearChat}
-          title="Clear Conversation" aria-label="Clear conversation"
+          title={onOpenConversations ? 'New conversation' : 'Clear Conversation'} aria-label={onOpenConversations ? 'New conversation' : 'Clear conversation'}
           className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 rounded-lg transition-all shadow-sm"
         >
-          <Trash2 className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">Clear</span>
+          {onOpenConversations ? <Plus className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+          <span className="hidden md:inline">{onOpenConversations ? 'New' : 'Clear'}</span>
         </button>
 
         {/* GitHub Source Link */}

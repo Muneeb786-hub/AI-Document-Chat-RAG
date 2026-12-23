@@ -72,3 +72,18 @@ Workspaces and roles in accounts mode:
 - An invitation does not prove that the person owns the email address, because no email is sent.
 - Indexed text without a document record stays unavailable, because its workspace is unknown.
 - Requests count toward a limit per person and one four times larger per workspace.
+
+Saved conversations in accounts mode:
+
+- A conversation belongs to one person in one workspace. Everyone else, admins included, gets "not found".
+  The person who runs the server can read the database, which the application does not encrypt.
+- Answers are quotations, so a saved answer is a copy of document text. Starting to delete a document erases
+  every saved answer that quotes it, in the same transaction. The question stays, as typed.
+- An answer is saved after its quotations are checked and before any of it is sent. The same transaction checks
+  that the person is still a member and that every quoted document still exists.
+- Leaving or being removed from a workspace erases that person's conversations there. Disabling an account
+  keeps them, because it can be undone.
+- Each person can keep 200 conversations per workspace, with 200 questions in each. Nothing expires by itself.
+- Older backups still contain deleted conversations, and restoring one brings them back.
+- Failed answers, comparisons and structured extraction are not saved. Stopping an answer prevents saving only if
+  the server had not already saved it; otherwise it appears in the conversation list and can be deleted there.

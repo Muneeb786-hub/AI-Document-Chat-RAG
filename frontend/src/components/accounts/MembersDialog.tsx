@@ -57,9 +57,10 @@ export function MembersDialog({ account, workspace, onChanged, onClose }: {
                 <select aria-label={`Role of ${member.email}`} value={member.role} disabled={busy} className={selectClass}
                   onChange={event => { const next = event.target.value as Role; void update(member, () => changeRole(member.id, next)); }}><RoleOptions /></select>
                 {member.id !== account.id && (removing === member.id ? (
-                  <span className="flex gap-2">
+                  <span className="flex flex-wrap gap-2">
                     <button disabled={busy} onClick={() => void update(member, () => removeMember(member.id))} className="rounded-lg bg-red-700 px-3 py-2 text-sm hover:bg-red-600 disabled:opacity-50">Yes, remove</button>
                     <button onClick={() => setRemoving(null)} className={quietButtonClass}>Keep</button>
+                    <span className="self-center text-xs text-amber-200">Also erases their saved conversations here.</span>
                   </span>
                 ) : <button aria-label={`Remove ${member.email}`} onClick={() => setRemoving(member.id)} className={quietButtonClass}>Remove</button>)}
               </li>

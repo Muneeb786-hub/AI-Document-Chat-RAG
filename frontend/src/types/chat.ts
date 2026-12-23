@@ -38,6 +38,7 @@ export interface ChatMessage {
   error?: boolean;
   metrics?: GenerationMetrics;
   feedbackDocumentIds?: string[];
+  rating?: 'up' | 'down' | null;
 }
 
 export interface RAGSettings {

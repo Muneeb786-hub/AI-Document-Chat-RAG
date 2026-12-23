@@ -3,24 +3,30 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { ChatMessage, Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
 import { responseError, workspaceFetch, requestReference } from '@/lib/api';
 import { readSSE } from '@/lib/sse';
+import { SavedConversation, savedMessages } from '@/lib/conversations';
 
 const welcome = (): ChatMessage => ({
   id: 'welcome', role: 'assistant', timestamp: new Date().toISOString(),
   content: 'Upload and select a PDF to search its contents. Source references identify retrieved passages; verify important answers against the original document.',
 });
 
-export function useChatStream(selectedDocIds: string[], settings: RAGSettings = DEFAULT_RAG_SETTINGS) {
+export function useChatStream(selectedDocIds: string[], settings: RAGSettings = DEFAULT_RAG_SETTINGS, saving = false) {
   const [messages, setMessages] = useState<ChatMessage[]>([welcome()]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Set by the first saved answer, or by reopening a conversation.
+  const conversationRef = useRef<string | null>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const stopStreaming = useCallback(() => { abortRef.current?.abort(); }, []);
-  const clearChat = useCallback(() => {
-    abortRef.current?.abort(); abortRef.current = null;
-    setIsStreaming(false); setMessages([welcome()]); setActiveCitation(null);
+  const show = useCallback((conversationId: string | null, shown: ChatMessage[]) => {
+    abortRef.current?.abort(); abortRef.current = null; conversationRef.current = conversationId;
+    setIsStreaming(false); setMessages([welcome(), ...shown]); setActiveCitation(null);
   }, []);
+  const clearChat = useCallback(() => show(null, []), [show]);
+  const openConversation = useCallback((conversation: SavedConversation) => show(conversation.id, savedMessages(conversation)), [show]);
+  const isOpen = useCallback((id: string) => conversationRef.current === id, []);
 
   const sendMessage = useCallback(async (prompt: string) => {
     if (!prompt.trim() || abortRef.current || !selectedDocIds.length) return;
@@ -31,6 +37,7 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
     let firstToken: number | undefined;
     let text = '';
     let completed = false;
+    let savedId: string | undefined;
     let reference = '';
     const update = (patch: Partial<ChatMessage>) => setMessages(prev => prev.map(msg => msg.id === id ? { ...msg, ...patch } : msg));
     setMessages(prev => [...prev,
@@ -41,7 +48,8 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
     try {
       const response = await workspaceFetch('/api/v1/chat/stream', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ query: prompt, document_ids: selectedDocIds, top_k: settings.topK, score_threshold: settings.scoreThreshold, temperature: settings.temperature }),
+        body: JSON.stringify({ query: prompt, document_ids: selectedDocIds, top_k: settings.topK, score_threshold: settings.scoreThreshold, temperature: settings.temperature,
+          ...(saving && { conversation_id: conversationRef.current ?? 'new' }) }),
       });
       reference = requestReference(response);
       if (!response.ok) throw await responseError(response);
@@ -53,10 +61,11 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
         if (typeof event.token === 'string') {
           firstToken ??= performance.now(); text += event.token; update({ content: text });
         }
+        if (event.saved && !controller.signal.aborted) { conversationRef.current = event.saved.conversation_id; savedId = event.saved.turn_id; }
         if (Array.isArray(event.citations)) update({ citations: event.citations });
       }
       if (!completed) throw new Error('The response was interrupted. Please retry.');
-      update({ isStreaming: false, feedbackDocumentIds:[...selectedDocIds], metrics: { durationMs: Math.round(performance.now() - start), ...(firstToken === undefined ? {} : { timeToFirstTokenMs: Math.round(firstToken - start) }) } });
+      update({ ...(savedId && { id: savedId }), isStreaming: false, feedbackDocumentIds:[...selectedDocIds], metrics: { durationMs: Math.round(performance.now() - start), ...(firstToken === undefined ? {} : { timeToFirstTokenMs: Math.round(firstToken - start) }) } });
     } catch (err) {
       const stopped = controller.signal.aborted;
       const message = err instanceof Error ? err.message : 'The request failed.';
@@ -65,6 +74,6 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
     } finally {
       if (abortRef.current === controller) { abortRef.current = null; setIsStreaming(false); }
     }
-  }, [selectedDocIds, settings.topK, settings.scoreThreshold, settings.temperature]);
-  return { messages, isStreaming, activeCitation, setActiveCitation, sendMessage, stopStreaming, clearChat };
+  }, [selectedDocIds, settings.topK, settings.scoreThreshold, settings.temperature, saving]);
+  return { messages, isStreaming, activeCitation, setActiveCitation, sendMessage, stopStreaming, clearChat, openConversation, isOpen };
 }

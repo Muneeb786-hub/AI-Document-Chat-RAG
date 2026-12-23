@@ -91,8 +91,10 @@ class ConversationService(AccountService):
     def get(self, member, conversation_id):
         with self.connection(write=False) as db:
             row = self._owned(db, member, conversation_id)
-            turns = [dict(turn) for turn in db.execute("""SELECT id,question,searched_for,answer,sources,selected_documents,mode,created_at
-                FROM conversation_turns WHERE conversation_id=? ORDER BY position""", (conversation_id,))]
+            turns = [dict(turn) for turn in db.execute("""SELECT t.id,t.question,t.searched_for,t.answer,t.sources,t.selected_documents,
+                t.mode,t.created_at,f.rating FROM conversation_turns t
+                LEFT JOIN feedback f ON f.workspace_id=? AND f.user_id=? AND f.message_id=t.id
+                WHERE t.conversation_id=? ORDER BY t.position""", (member.workspace_id, member.user_id, conversation_id))]
         for turn in turns:
             turn['sources'], turn['selected_documents'] = json.loads(turn['sources']), json.loads(turn['selected_documents'])
         return {key: row[key] for key in ('id', 'title', 'created_at', 'updated_at')} | {'turns': turns}

@@ -65,13 +65,24 @@ def main():
     assert all(part in raw for part in ('__Host-session=', 'HttpOnly', 'Secure', 'SameSite=lax')), 'Unsafe session cookie'
     cookie = '; '.join(f'{name}={morsel.value}' for name, morsel in SimpleCookie(raw).items())
 
-    # The session and the documents must survive a restart.
-    subprocess.run(COMPOSE + ['restart', 'backend'], env=environment, check=True)
-    subprocess.run(COMPOSE + ['up', '-d', '--wait', '--wait-timeout', '180'], env=environment, check=True)
     with call('/auth/me', cookie=cookie) as response:
         workspace, = json.load(response)['workspaces']
     assert workspace['role'] == 'admin'
     member = {'cookie': cookie, 'workspace': workspace['id']}
+    question = {'query': 'private backups', 'score_threshold': 0, 'document_ids': [documents['alice']['id']]}
+    with call('/chat/stream', question | {'conversation_id': 'new'}, 'POST', **member) as response:
+        events = [json.loads(line[6:]) for line in response.read().decode().splitlines() if line.startswith('data: {')]
+    saved, = [event['saved'] for event in events if 'saved' in event]
+    shown, = [event['token'] for event in events if 'token' in event]
+
+    # The session, the documents and the saved conversation must survive a restart.
+    subprocess.run(COMPOSE + ['restart', 'backend'], env=environment, check=True)
+    subprocess.run(COMPOSE + ['up', '-d', '--wait', '--wait-timeout', '180'], env=environment, check=True)
+    def saved_answer():
+        with call(f"/conversations/{saved['conversation_id']}", **member) as response:
+            turn, = json.load(response)['turns']
+        return turn['answer']
+    assert saved_answer() == shown, 'The saved answer differs from the one shown'
     with call('/documents', **member) as response:
         rows = json.load(response)['documents']
     assert [(row['id'], row['content_sha256']) for row in rows] == [(documents['alice']['id'], documents['alice']['content_sha256'])]
@@ -82,6 +93,7 @@ def main():
     refused(404, f"/documents/{documents['bob']['id']}/chunks", **member)
     refused(404, f"/documents/{documents['bob']['id']}", method='DELETE', **member)
     call(f"/documents/{documents['alice']['id']}", method='DELETE', **member).close()
+    assert saved_answer() is None, 'A saved answer still quotes a deleted document'
     call('/auth/sign-out', method='POST', cookie=cookie).close()
     refused(401, '/auth/me', cookie=cookie)
 

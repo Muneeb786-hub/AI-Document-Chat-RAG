@@ -76,6 +76,7 @@ async def test_deleting_a_conversation_removes_its_turns_and_votes(world):
         vote = {'answer_sha256': 'a' * 64, 'rating': 'up', 'document_ids': [doc]}
         assert (await world.rae('PUT', f"/feedback/{saved['turn_id']}", world.a, json=vote)).status_code == 200
     path = f"/conversations/{gone['conversation_id']}"
+    assert [turn['rating'] for turn in (await world.rae('GET', path, world.a)).json()['turns']] == ['up']
     assert [(await world.rae('DELETE', path, world.a)).status_code for _ in range(2)] == [204, 404]
     for table, column in (('conversation_turns', 'id'), ('turn_documents', 'turn_id'), ('feedback', 'message_id'), ('feedback_sources', 'message_id')):
         assert world.sql(f'SELECT {column} FROM {table}') == [(kept['turn_id'],)], table
