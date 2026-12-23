@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.core.sessions import accounts_only, clear_session_cookie, current_session, set_session_cookie
 from app.services.account_service import account_service
+from app.services.workspace_service import workspace_service
 
 router = APIRouter(dependencies=[Depends(accounts_only)])
 
@@ -21,6 +22,14 @@ class SignIn(_Body):
 class LinkPassword(_Body):
     token: SecretStr = Field(min_length=1, max_length=128)
     password: SecretStr = Field(min_length=1, max_length=1024)
+
+
+class Token(_Body):
+    token: SecretStr = Field(min_length=1, max_length=128)
+
+
+class AcceptInvitation(LinkPassword):
+    display_name: str = Field(min_length=1, max_length=200)
 
 
 class ChangePassword(_Body):
@@ -52,7 +61,8 @@ async def reset_password(body: LinkPassword):
 @router.get('/me')
 async def me(response: Response, session=Depends(current_session)):
     response.headers['Cache-Control'] = 'no-store'
-    return {'id': session.user_id, 'email': session.email, 'display_name': session.display_name}
+    workspaces = await asyncio.to_thread(workspace_service().workspaces, session)
+    return {'id': session.user_id, 'email': session.email, 'display_name': session.display_name, 'workspaces': workspaces}
 
 
 @router.post('/sign-out', status_code=204)
@@ -66,3 +76,20 @@ async def change_password(body: ChangePassword, request: Request, response: Resp
     token = await account_service().change_password(session, body.current_password.get_secret_value(),
                                                     body.new_password.get_secret_value(), _address(request))
     set_session_cookie(response, token)
+
+
+@router.post('/invitation')
+async def invitation(body: Token, response: Response):
+    """Describe an invitation to whoever holds its link, before they accept it."""
+    response.headers['Cache-Control'] = 'no-store'
+    return await asyncio.to_thread(workspace_service().invitation, body.token.get_secret_value())
+
+
+@router.post('/accept-invitation', status_code=204)
+async def accept_invitation(body: AcceptInvitation):
+    await workspace_service().accept_as_new_person(body.token.get_secret_value(), body.display_name, body.password.get_secret_value())
+
+
+@router.post('/join')
+async def join(body: Token, session=Depends(current_session)):
+    return await asyncio.to_thread(workspace_service().accept_as_member, session, body.token.get_secret_value())

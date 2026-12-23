@@ -238,7 +238,11 @@ class AccountService:
             return self._open_session(db, session.user_id, now)
 
 
-def account_service():
-    """Built per call so importing the application never touches account storage."""
+def database_path():
+    """Read per call so importing the application never touches account storage."""
     from app.core.config import settings
-    return AccountService(Path(settings.CHROMA_PERSIST_DIRECTORY) / 'documents.sqlite3')
+    return Path(settings.CHROMA_PERSIST_DIRECTORY) / 'documents.sqlite3'
+
+
+def account_service():
+    return AccountService(database_path())

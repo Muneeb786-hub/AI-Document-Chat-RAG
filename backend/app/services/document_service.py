@@ -11,7 +11,7 @@ from weakref import WeakValueDictionary
 from fastapi import HTTPException
 from app.core.config import settings
 from app.core.exceptions import DocumentProcessingException, DocumentStorageException, InvalidFileException
-from app.core.identity import system_scope
+from app.core.identity import Member, require_scope, system_scope
 from app.core.logging import logger
 from app.models.schemas import DocumentItem
 from app.services.chunking_service import chunking_service
@@ -218,6 +218,8 @@ class DocumentService:
                 raise HTTPException(404, 'Document not found.')
             if record.document.status == 'deleted':
                 return
+            if not self._may_delete(record):
+                raise HTTPException(403, 'Editors can delete only the documents they uploaded.')
             deleting = record.document.model_copy(update={'status': 'deleting', 'searchable': False, 'can_retry': False, 'error_message': None})
             self.repository.update(deleting, expected={'ready', 'error', 'deleting', 'processing'}, cleanup_pending=True)
             try:
@@ -233,12 +235,18 @@ class DocumentService:
                     raise DocumentStorageException(deleting.error_message) from exc
                 raise
 
+    @staticmethod
+    def _may_delete(record):
+        scope = require_scope()
+        return not isinstance(scope, Member) or scope.role == 'admin' or (scope.role == 'editor' and record.created_by == scope.user_id)
+
     def documents(self) -> list[DocumentItem]:
         result = []
         for record in self.repository.list():
             document = record.document.model_copy(update={'index_id': record.index_name})
             document.searchable = document.status == 'ready' and record.index_name == self.vectors.COLLECTION_NAME
             document.can_retry = document.can_retry or (document.status == 'ready' and not document.searchable)
+            document.can_delete = self._may_delete(record)
             result.append(document)
         return result
 
@@ -264,7 +272,10 @@ class DocumentService:
             await self._recover()
 
     async def _recover(self):
-        await self._import_p0_documents()
+        if self.repository.accounts:
+            await self._report_orphans()
+        else:
+            await self._import_p0_documents()
         for record in self.repository.list():
             doc_id = record.document.id
             if record.document.status == 'deleting':
@@ -289,6 +300,12 @@ class DocumentService:
                     failed = record.document.model_copy(update={'status': 'error', 'searchable': False})
                     self.repository.update(failed, expected={'ready'}, cleanup_pending=True)
                     await self._failed_ingestion(doc_id, 'Source or index integrity check failed. Retry ingestion or delete this document.')
+
+    async def _report_orphans(self):
+        """Vectors without a record stay quarantined: nobody can tell which workspace they belong to."""
+        orphans = [doc_id for doc_id in await durable_io(self.vectors.document_ids) if self.repository.get(doc_id) is None]
+        if orphans:
+            logger.warning('%d indexed documents have no record and stay unavailable.', len(orphans))
 
     async def _import_p0_documents(self):
         """Restore lost P0 registry entries only from matching sources and versioned vectors."""

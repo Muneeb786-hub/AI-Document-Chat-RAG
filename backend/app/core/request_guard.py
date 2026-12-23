@@ -4,7 +4,8 @@ from starlette.responses import JSONResponse
 from app.core.auth import check_workspace_token
 from app.core.config import settings
 from app.core.identity import owner_context
-from app.core.sessions import check_request_origin, is_public, resolve_session
+from app.core.permissions import READ, required_permission
+from app.core.sessions import MembershipGuard, authorize, check_request_origin
 
 
 class RequestGuardMiddleware:
@@ -23,8 +24,10 @@ class RequestGuardMiddleware:
         if protected and settings.ACCESS_MODE == "accounts":
             try:
                 check_request_origin(scope["method"], headers)
-                if not is_public(path):
-                    scope.setdefault("state", {})["session"] = await resolve_session(headers)
+                session, owner = await authorize(scope["method"], path[len(prefix):], headers)
+                scope.setdefault("state", {})["session"] = session
+                if owner and required_permission(scope["method"], path[len(prefix):]) == READ:
+                    send = MembershipGuard(send, session, owner)
             except HTTPException as exc:
                 return await JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)(scope, receive, send)
         elif protected:

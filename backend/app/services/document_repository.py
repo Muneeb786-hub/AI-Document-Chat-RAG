@@ -10,7 +10,7 @@ from typing import Iterable
 
 from app.core.account_schema import ACCOUNT_SCHEMA, TOKEN_SCHEMA
 from app.core.config import settings
-from app.core.identity import SYSTEM_SCOPE, require_scope
+from app.core.identity import SYSTEM_SCOPE, Member, MissingScopeError, require_scope
 from app.models.schemas import DocumentItem
 from app.core.exceptions import DocumentStorageException
 
@@ -20,11 +20,16 @@ class DocumentRecord:
     document: DocumentItem
     index_name: str
     cleanup_pending: bool
+    created_by: str | None = None
 
 
 class DocumentRepository:
-    def __init__(self, database_path: str | Path):
+    def __init__(self, database_path: str | Path, accounts: bool | None = None):
         self.database_path = Path(database_path)
+        self.accounts = settings.ACCESS_MODE == "accounts" if accounts is None else accounts
+        if self.accounts:
+            self._require_accounts()
+            return
         from app.core.storage_privacy import private_directory
         private_directory(self.database_path.parent)
         with self.connection() as db:
@@ -60,6 +65,16 @@ class DocumentRepository:
             db.execute('CREATE INDEX IF NOT EXISTS feedback_document ON feedback_sources(doc_id)')
             db.execute('CREATE INDEX IF NOT EXISTS feedback_expiry ON feedback(updated_at)')
 
+    def _require_accounts(self):
+        """Accounts mode never creates or upgrades storage; the offline commands do that."""
+        if not self.database_path.is_file():
+            raise RuntimeError("Accounts are not set up. Run python -m operations.accounts create-admin first.")
+        with self.connection() as db:
+            if db.execute("PRAGMA user_version").fetchone()[0] != ACCOUNT_SCHEMA:
+                raise RuntimeError("This workspace still uses tokens. Run python -m operations.accounts migrate first.")
+            if db.execute("PRAGMA foreign_key_check").fetchone():
+                raise RuntimeError("Some records have no valid workspace or person. Restore a snapshot before starting.")
+
     @contextmanager
     def connection(self):
         db = None
@@ -68,6 +83,8 @@ class DocumentRepository:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA busy_timeout=10000")
             db.execute("PRAGMA synchronous=FULL")
+            if self.accounts:
+                db.execute("PRAGMA foreign_keys=ON")
             with db:
                 yield db
         except sqlite3.Error as exc:
@@ -81,10 +98,23 @@ class DocumentRepository:
         document = DocumentItem.model_validate_json(row['payload'])
         # Lifecycle state is authoritative in the indexed column.
         document.status = row['status']
-        return DocumentRecord(document, row['index_name'], bool(row['cleanup_pending']))
+        created_by = row['created_by'] if 'created_by' in row.keys() else None
+        return DocumentRecord(document, row['index_name'], bool(row['cleanup_pending']), created_by)
 
     def create(self, document: DocumentItem, index_name: str, cleanup_pending: bool = True) -> None:
         scope = require_scope()
+        if self.accounts:
+            if not isinstance(scope, Member):
+                raise MissingScopeError()  # Nothing may create a document without a workspace and a person.
+            with self.connection() as db:
+                db.execute(
+                    "INSERT INTO documents (id,status,index_name,payload,cleanup_pending,updated_at,workspace_id,created_by) VALUES (?,?,?,?,?,?,?,?)",
+                    (document.id, document.status, index_name, document.model_dump_json(), int(cleanup_pending),
+                     datetime.now(timezone.utc).isoformat(), scope.workspace_id, scope.user_id),
+                )
+            return
+        if isinstance(scope, Member):
+            raise MissingScopeError()
         # Only startup import of pre-ownership documents creates rows without a user.
         owner = "legacy" if scope is SYSTEM_SCOPE else scope
         with self.connection() as db:
@@ -93,10 +123,13 @@ class DocumentRepository:
                 (document.id, document.status, index_name, document.model_dump_json(), int(cleanup_pending), datetime.now(timezone.utc).isoformat(), owner),
             )
 
-    @staticmethod
-    def _scope():
+    def _scope(self):
         scope = require_scope()
-        return ('', ()) if scope is SYSTEM_SCOPE else (' AND owner_id=?', (scope,))
+        if scope is SYSTEM_SCOPE:
+            return '', ()
+        if isinstance(scope, Member) != self.accounts:
+            raise MissingScopeError()  # A token identity can never read an accounts workspace, or the reverse.
+        return (' AND workspace_id=?', (scope.workspace_id,)) if self.accounts else (' AND owner_id=?', (scope,))
 
     def assign_legacy(self, owner):
         if require_scope() is not SYSTEM_SCOPE:
@@ -135,9 +168,9 @@ class DocumentRepository:
             if row is None or row['status'] not in set(expected):
                 raise RuntimeError("Document state changed during the operation.")
             if document.status in {'deleting','deleted'}:
-                db.execute("""DELETE FROM feedback WHERE (owner_id,message_id) IN
-                    (SELECT owner_id,message_id FROM feedback_sources WHERE doc_id=?)""", (document.id,))
-                db.execute("DELETE FROM feedback_sources WHERE (owner_id,message_id) IN (SELECT owner_id,message_id FROM feedback_sources WHERE doc_id=?)", (document.id,))
+                key = 'workspace_id,user_id,message_id' if self.accounts else 'owner_id,message_id'
+                for table in ('feedback', 'feedback_sources'):
+                    db.execute(f"DELETE FROM {table} WHERE ({key}) IN (SELECT {key} FROM feedback_sources WHERE doc_id=?)", (document.id,))
             db.execute(
                 "UPDATE documents SET status=?, index_name=?, payload=?, cleanup_pending=?, updated_at=? WHERE id=?",
                 (document.status, index_name if index_name is not None else row['index_name'], document.model_dump_json(),
