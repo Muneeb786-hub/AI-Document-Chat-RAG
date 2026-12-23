@@ -100,6 +100,11 @@ class ChatQueryRequest(BaseModel):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
 
+class ChatStreamRequest(ChatQueryRequest):
+    conversation_id: Optional[str] = Field(default=None, min_length=1, max_length=64,
+        description="Accounts mode only: save the answer in this conversation, or use 'new' to start one")
+
+
 class ChatQueryResponse(BaseModel):
     """Synchronous response payload for complete RAG answers."""
     query: str

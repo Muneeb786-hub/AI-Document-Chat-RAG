@@ -9,18 +9,11 @@ from app.core import passwords
 from app.core.account_schema import INVITATION_SECONDS, hash_token, normalize_email
 from app.core.identity import Member
 from app.core.permissions import MANAGE, ROLE_PERMISSIONS
-from app.services.account_service import IDLE_SECONDS, INVALID_LINK, AccountService
+from app.services.account_service import IDLE_SECONDS, INVALID_LINK, AccountService, clean_name
 from app.services.conversation_service import erase_member_conversations
 
 MAX_PENDING_INVITATIONS = 100
 LAST_ADMIN = 'A workspace needs at least one active admin. Make someone else an admin first.'
-
-
-def clean_name(value, label):
-    name = ' '.join(value.split())
-    if not 1 <= len(name) <= 80 or not name.isprintable():
-        raise HTTPException(422, f'{label} must have 1 to 80 characters.')
-    return name
 
 
 class WorkspaceService(AccountService):

@@ -23,6 +23,13 @@ INVALID_SIGN_IN = 'The email or password is incorrect.'
 INVALID_LINK = 'This link is invalid, expired or already used. Ask for a new one.'
 
 
+def clean_name(value, label):
+    name = ' '.join(value.split())
+    if not 1 <= len(name) <= 80 or not name.isprintable():
+        raise HTTPException(422, f'{label} must have 1 to 80 characters.')
+    return name
+
+
 @dataclass(frozen=True)
 class Session:
     token_hash: str

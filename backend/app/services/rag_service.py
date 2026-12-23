@@ -119,16 +119,22 @@ class RAGService:
 
     async def stream_rag_chat(self, query: str, document_ids: Optional[List[str]] = None,
                               top_k: int = 4, score_threshold: Optional[float] = None,
-                              temperature: Optional[float] = None) -> AsyncGenerator[str, None]:
+                              temperature: Optional[float] = None, save=None) -> AsyncGenerator[str, None]:
         try:
             response = await self.query_rag_sync(
                 query=query, document_ids=document_ids, top_k=top_k,
                 score_threshold=score_threshold, temperature=temperature,
             )
+            # Saved before anything is shown, so an answer on screen is never missing after a reload.
+            saved = await save(response) if save else None
             yield 'data: {"citations": []}\n\n'
             yield "data: " + json.dumps({"token": response.answer}) + "\n\n"
             yield "data: " + json.dumps({"citations": [citation.model_dump() for citation in response.citations]}) + "\n\n"
+            if saved:
+                yield "data: " + json.dumps({"saved": saved}) + "\n\n"
             yield "data: [DONE]\n\n"
+        except HTTPException as exc:
+            yield "data: " + json.dumps({"error": {"code": "REQUEST_REFUSED", "message": exc.detail}}) + "\n\n"
         except AppException as exc:
             yield "data: " + json.dumps({"error": {"code": exc.error_code, "message": exc.detail}}) + "\n\n"
         except Exception as exc:
