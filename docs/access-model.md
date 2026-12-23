@@ -43,3 +43,18 @@ Schema 3 adds users, workspaces, memberships, sessions, one-time links and audit
 document from an owner to a workspace. The application still runs only in the two token modes above and
 refuses to open a schema 3 workspace. `python -m operations.accounts preview` shows what a migration would
 create; see [Deployment](deployment.md#accounts-migration-preview-only).
+
+Sign-in, sign-out, activation, password reset and password change exist under `/api/v1/auth`, but answer
+only in `ACCESS_MODE=accounts`, which startup refuses in this release. In that mode access tokens are not
+accepted, and documents stay closed until workspace roles are added. Rules that already hold:
+
+- Sessions are random cookies that page scripts cannot read. Only a hash is stored. They end after 8 hours
+  without use, after 7 days, on sign-out, on any password change, and when an operator disables the account.
+- Passwords need 15 to 128 characters and are hashed with scrypt, at most two at a time.
+- Ten failed sign-ins for one email, or fifty from one address, block further attempts for up to 15 minutes.
+  Anyone who knows an email address can cause that block; an operator reset link clears it.
+- Changes need an allowed `Origin` and the `X-Requested-With: document-chat` header.
+- Links work once and expire after 72 hours. Operators create replacements with
+  `python -m operations.accounts access-link`, and block or restore a person with `disable` and `enable`.
+- The address limit uses the direct network peer. Behind a proxy everyone would share one address, so
+  trusted-proxy settings are required before deployment.

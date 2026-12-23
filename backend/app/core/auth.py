@@ -8,6 +8,8 @@ from app.core.config import settings
 bearer = HTTPBearer(auto_error=False)
 
 def check_workspace_token(authorization: str) -> str:
+    if settings.ACCESS_MODE != "token":
+        raise HTTPException(401, "Access tokens are not accepted. Sign in to continue.")
     from app.core.identity import credentials, resolve_owner
     records = credentials()
     scheme, _, token = authorization.partition(" ")

@@ -14,7 +14,7 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, DOCUMENT_TABLES, TOKEN_SCHEMA,
+from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, ACCOUNTS_AVAILABLE, DOCUMENT_TABLES, TOKEN_SCHEMA,
                                      hash_token, normalize_email)
 from app.core.storage_privacy import private_directory
 from app.core.workspace_lock import WorkspaceLock
@@ -22,8 +22,6 @@ from app.core.workspace_lock import WorkspaceLock
 DATABASE = 'documents.sqlite3'
 LINK_LIFETIME_SECONDS = 72 * 3600
 DOCUMENT_COLUMNS = 'id,status,index_name,payload,cleanup_pending,updated_at'
-# The application cannot open a migrated workspace until accounts mode ships, so applying stays off until then.
-ACCOUNTS_AVAILABLE = False
 
 
 @contextmanager
@@ -142,12 +140,12 @@ def copy_database(source, destination):
             shutil.copy2(path, Path(destination) / path.name)
 
 
-def _issue_activation(db, email, user_id, now):
+def _issue_link(db, purpose, email, user_id, now):
     token = secrets.token_urlsafe(32)
     db.execute('INSERT INTO one_time_links (token_hash,purpose,email,created_at,expires_at) VALUES (?,?,?,?,?)',
-               (hash_token(token), 'activation', email, now, now + LINK_LIFETIME_SECONDS))
+               (hash_token(token), purpose, email, now, now + LINK_LIFETIME_SECONDS))
     db.execute('INSERT INTO audit_events (occurred_at,action,subject_user_id) VALUES (?,?,?)',
-               (now, 'activation_link_created', user_id))
+               (now, f'{purpose}_link_created', user_id))
     return token
 
 
@@ -172,7 +170,7 @@ def _apply(db, people, before, now):
         db.execute(f'INSERT INTO documents SELECT {DOCUMENT_COLUMNS},?,? FROM old_documents WHERE owner_id=?', (workspace, user, owner))
         db.execute('INSERT INTO feedback SELECT ?,?,message_id,answer_sha256,rating,updated_at FROM old_feedback WHERE owner_id=?', (workspace, user, owner))
         db.execute('INSERT INTO feedback_sources SELECT ?,?,message_id,doc_id FROM old_feedback_sources WHERE owner_id=?', (workspace, user, owner))
-        tokens[person['email']] = _issue_activation(db, person['email'], user, now)
+        tokens[person['email']] = _issue_link(db, 'activation', person['email'], user, now)
     if _digests(db, 'workspace_id', owners.get) != before or db.execute('PRAGMA foreign_key_check').fetchone():
         raise RuntimeError('Migrated records do not match the originals; nothing was changed')
     for table in ('documents', 'feedback', 'feedback_sources'):
@@ -189,9 +187,9 @@ def _app_url(value):
     return value.rstrip('/')
 
 
-def _write_links(path, app_url, tokens):
+def _write_links(path, app_url, tokens, page='activate'):
     # The fragment keeps tokens out of server and proxy logs.
-    content = ''.join(f'{email}\t{app_url}/activate#token={token}\n' for email, token in tokens.items())
+    content = ''.join(f'{email}\t{app_url}/{page}#token={token}\n' for email, token in tokens.items())
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
         stream.write(content)
@@ -254,6 +252,64 @@ def _create_empty_tables(db):
     db.execute(f'PRAGMA user_version={TOKEN_SCHEMA}')
 
 
+@contextmanager
+def _accounts_transaction(vectors):
+    """A short transaction that is safe beside a running backend; SQLite serializes the two writers."""
+    with _connect(_database(vectors)) as db:
+        db.execute('PRAGMA foreign_keys=ON')
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute('PRAGMA user_version').fetchone()[0] != ACCOUNT_SCHEMA:
+            raise ValueError('This workspace does not use accounts')
+        yield db
+        db.execute('COMMIT')
+
+
+def _user(db, email):
+    row = db.execute('SELECT id,status,password_hash FROM users WHERE email=?', (normalize_email(email),)).fetchone()
+    if row is None:
+        raise ValueError('No account uses that email address')
+    return row
+
+
+def access_link(vectors, email, links_output, app_url):
+    """Replace a person's unused link: activation if they never set a password, otherwise a password reset."""
+    vectors, links_output, app_url = Path(vectors).resolve(), Path(links_output).resolve(), _app_url(app_url)
+    if links_output.is_relative_to(vectors):
+        raise ValueError('Write links outside application storage')
+    written = False
+    try:
+        with _accounts_transaction(vectors) as db:
+            user, status, _ = _user(db, email)
+            if status == 'disabled':
+                raise ValueError('That account is disabled. Enable it first')
+            purpose, page = ('activation', 'activate') if status == 'invited' else ('password_reset', 'reset-password')
+            db.execute("DELETE FROM one_time_links WHERE email=? AND used_at IS NULL AND purpose IN ('activation','password_reset')",
+                       (normalize_email(email),))
+            token = _issue_link(db, purpose, normalize_email(email), user, int(time.time()))
+            _write_links(links_output, app_url, {normalize_email(email): token}, page)
+            written = True
+    except BaseException:
+        if written:
+            links_output.unlink(missing_ok=True)
+        raise
+    return purpose
+
+
+def set_enabled(vectors, email, enabled):
+    """Disabling ends the person's sessions and links at once, in every workspace."""
+    with _accounts_transaction(vectors) as db:
+        user, _, password = _user(db, email)
+        now = int(time.time())
+        status = 'disabled' if not enabled else 'active' if password else 'invited'
+        db.execute('UPDATE users SET status=?,updated_at=? WHERE id=?', (status, now, user))
+        if not enabled:
+            db.execute('DELETE FROM sessions WHERE user_id=?', (user,))
+            db.execute("DELETE FROM one_time_links WHERE email=? AND used_at IS NULL", (normalize_email(email),))
+        db.execute('INSERT INTO audit_events (occurred_at,action,subject_user_id) VALUES (?,?,?)',
+                   (now, 'account_enabled' if enabled else 'account_disabled', user))
+    return status
+
+
 def clear_restored_access(directory):
     """End every session and unused link in a restored database, and return its members for review.
 
@@ -292,10 +348,25 @@ def main(arguments=None):
         if name != 'preview':
             command.add_argument('--links-output', required=True, type=Path)
             command.add_argument('--app-url', required=True)
+    for name, text in (('access-link', 'Write a new activation or password-reset link for one person'),
+                       ('disable', 'Block one account and end its sessions'), ('enable', 'Allow a disabled account again')):
+        command = commands.add_parser(name, help=text)
+        command.add_argument('--vectors', required=True, type=Path)
+        command.add_argument('--email', required=True)
+        if name == 'access-link':
+            command.add_argument('--links-output', required=True, type=Path)
+            command.add_argument('--app-url', required=True)
     args = parser.parse_args(arguments)
-    if args.command != 'preview' and not ACCOUNTS_AVAILABLE:
+    if args.command in ('migrate', 'create-admin') and not ACCOUNTS_AVAILABLE:
         parser.error('This release can only preview: it cannot run a workspace that uses accounts yet')
     try:
+        if args.command == 'access-link':
+            purpose = access_link(args.vectors, args.email, args.links_output, args.app_url)
+            print(f"{purpose.replace('_', ' ').capitalize()} link written to {args.links_output}; it expires in 72 hours")
+            return
+        if args.command in ('enable', 'disable'):
+            print('Account status is now ' + set_enabled(args.vectors, args.email, args.command == 'enable'))
+            return
         if args.command == 'preview':
             people = preview(args.vectors, load_mapping(args.mapping))
         elif args.command == 'migrate':

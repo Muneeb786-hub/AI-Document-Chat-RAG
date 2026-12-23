@@ -4,6 +4,7 @@ from starlette.responses import JSONResponse
 from app.core.auth import check_workspace_token
 from app.core.config import settings
 from app.core.identity import owner_context
+from app.core.sessions import check_request_origin, is_public, resolve_session
 
 
 class RequestGuardMiddleware:
@@ -19,7 +20,14 @@ class RequestGuardMiddleware:
         protected = path.startswith(prefix + "/") and path not in {prefix + "/health", prefix + "/ready", prefix + "/openapi.json"}
         headers = dict(scope.get("headers", []))
         owner = None  # Public routes get no document scope at all.
-        if protected:
+        if protected and settings.ACCESS_MODE == "accounts":
+            try:
+                check_request_origin(scope["method"], headers)
+                if not is_public(path):
+                    scope.setdefault("state", {})["session"] = await resolve_session(headers)
+            except HTTPException as exc:
+                return await JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)(scope, receive, send)
+        elif protected:
             try:
                 owner = check_workspace_token(headers.get(b"authorization", b"").decode("latin1"))
             except HTTPException as exc:
