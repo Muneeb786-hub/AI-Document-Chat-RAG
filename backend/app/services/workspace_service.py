@@ -10,6 +10,7 @@ from app.core.account_schema import INVITATION_SECONDS, hash_token, normalize_em
 from app.core.identity import Member
 from app.core.permissions import MANAGE, ROLE_PERMISSIONS
 from app.services.account_service import IDLE_SECONDS, INVALID_LINK, AccountService
+from app.services.conversation_service import erase_member_conversations
 
 MAX_PENDING_INVITATIONS = 100
 LAST_ADMIN = 'A workspace needs at least one active admin. Make someone else an admin first.'
@@ -92,6 +93,7 @@ class WorkspaceService(AccountService):
             if current == 'admin':
                 self._keep_an_admin(db, actor.workspace_id, user_id)
             self._withdraw_invitations(db, actor.workspace_id, user_id)
+            erase_member_conversations(db, actor.workspace_id, user_id)
             db.execute('DELETE FROM memberships WHERE workspace_id=? AND user_id=?', (actor.workspace_id, user_id))
             self.audit(db, 'member_left' if user_id == actor.user_id else 'member_removed', actor=actor.user_id,
                        subject=user_id, workspace=actor.workspace_id, role=current)

@@ -14,7 +14,7 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, DOCUMENT_TABLES, TOKEN_SCHEMA,
+from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, CONVERSATION_TABLES, DOCUMENT_TABLES, FIRST_ACCOUNT_SCHEMA, TOKEN_SCHEMA,
                                      hash_token, normalize_email)
 from app.core.storage_privacy import private_directory
 from app.core.workspace_lock import WorkspaceLock
@@ -59,7 +59,7 @@ def normalize_mapping(mapping):
 
 def _require_token_schema(db):
     version = db.execute('PRAGMA user_version').fetchone()[0]
-    if version == ACCOUNT_SCHEMA:
+    if version in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
         raise ValueError('This workspace already uses accounts')
     if version != TOKEN_SCHEMA:
         raise ValueError('Start the current release once before migrating, so its metadata schema is up to date')
@@ -79,6 +79,19 @@ def _digests(db, owner_column, owner_of=lambda value: value):
             entry[0] += 1
             entry[1].update(json.dumps(row).encode())
     return {key: (count, digest.hexdigest()) for key, (count, digest) in result.items()}
+
+
+def _token_contents(db):
+    _require_token_schema(db)
+    return _digests(db, 'owner_id')
+
+
+def _full_contents(db):
+    """A digest of every table and row, for changes that must keep all of them."""
+    digest = hashlib.sha256()
+    for statement in db.iterdump():
+        digest.update(statement.encode() + b'\0')
+    return db.execute('PRAGMA user_version').fetchone()[0], digest.hexdigest()
 
 
 def _plan(db, mapping):
@@ -115,8 +128,8 @@ def preview(vectors, mapping):
         return _plan(db, mapping)[0]
 
 
-def _verify_snapshot(snapshot, current):
-    """Rollback depends on this snapshot, so it must be intact and hold exactly the data being migrated."""
+def _verify_snapshot(snapshot, current, read):
+    """Rollback depends on this snapshot, so it must be intact and hold exactly the data being changed."""
     from operations.snapshot import inventory
     snapshot = Path(snapshot)
     actual = inventory(snapshot)
@@ -127,8 +140,7 @@ def _verify_snapshot(snapshot, current):
     with tempfile.TemporaryDirectory() as temporary:
         copy_database(snapshot / 'vectors', temporary)
         with _connect(_database(temporary), read_only=True) as db:
-            _require_token_schema(db)
-            if _digests(db, 'owner_id') != current:
+            if read(db) != current:
                 raise ValueError('The snapshot does not match this workspace. Take a new snapshot with the backend stopped')
 
 
@@ -155,7 +167,7 @@ def _apply(db, people, before, now):
         db.execute(f'ALTER TABLE {table} RENAME TO old_{table}')
     for index in ('documents_status', 'documents_owner', 'feedback_document', 'feedback_expiry'):
         db.execute(f'DROP INDEX IF EXISTS {index}')
-    for statement in ACCOUNT_TABLES + DOCUMENT_TABLES:
+    for statement in ACCOUNT_TABLES + DOCUMENT_TABLES + CONVERSATION_TABLES:
         db.execute(statement)
     tokens, owners = {}, {}
     for person in people:
@@ -212,8 +224,7 @@ def _migrate(vectors, mapping, links_output, app_url, check, new=False):
         try:
             if new:
                 _create_empty_tables(db)
-            _require_token_schema(db)
-            check(_digests(db, 'owner_id'))
+            check(_token_contents(db))
             people, before = _plan(db, mapping)
             tokens = _apply(db, people, before, int(time.time()))
             # Links are saved before the commit: a committed migration always has its links.
@@ -232,7 +243,29 @@ def _migrate(vectors, mapping, links_output, app_url, check, new=False):
 def migrate(vectors, mapping, snapshot, links_output, app_url):
     if Path(links_output).resolve().is_relative_to(Path(snapshot).resolve()):
         raise ValueError('Write activation links outside the snapshot')
-    return _migrate(vectors, mapping, links_output, app_url, lambda current: _verify_snapshot(snapshot, current))
+    return _migrate(vectors, mapping, links_output, app_url, lambda current: _verify_snapshot(snapshot, current, _token_contents))
+
+
+def upgrade(vectors, snapshot):
+    """Add the tables for saved conversations to a workspace that already uses accounts. Existing rows stay as they are."""
+    with WorkspaceLock(vectors), _connect(_database(vectors)) as db:
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            if version == ACCOUNT_SCHEMA:
+                raise ValueError('This workspace is already up to date')
+            if version != FIRST_ACCOUNT_SCHEMA:
+                raise ValueError('This workspace does not use accounts')
+            _verify_snapshot(snapshot, _full_contents(db), _full_contents)
+            for statement in CONVERSATION_TABLES:
+                db.execute(statement)
+            db.execute("INSERT INTO audit_events (occurred_at,action) VALUES (?,'conversations_enabled')", (int(time.time()),))
+            db.execute(f'PRAGMA user_version={ACCOUNT_SCHEMA}')
+            db.execute('COMMIT')
+        except BaseException:
+            if db.in_transaction:
+                db.execute('ROLLBACK')
+            raise
 
 
 def create_first_admin(vectors, email, links_output, app_url):
@@ -258,7 +291,7 @@ def _accounts_transaction(vectors):
     with _connect(_database(vectors)) as db:
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('BEGIN IMMEDIATE')
-        if db.execute('PRAGMA user_version').fetchone()[0] != ACCOUNT_SCHEMA:
+        if db.execute('PRAGMA user_version').fetchone()[0] not in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
             raise ValueError('This workspace does not use accounts')
         yield db
         db.execute('COMMIT')
@@ -316,7 +349,7 @@ def clear_restored_access(directory):
     A backup can bring back people who were removed after it was taken. Databases without accounts are untouched.
     """
     with _connect(_database(directory), read_only=True) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] != ACCOUNT_SCHEMA:
+        if db.execute('PRAGMA user_version').fetchone()[0] not in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
             return None
     with _connect(_database(directory)) as db:
         db.execute('PRAGMA secure_delete=ON')
@@ -348,6 +381,9 @@ def main(arguments=None):
         if name != 'preview':
             command.add_argument('--links-output', required=True, type=Path)
             command.add_argument('--app-url', required=True)
+    command = commands.add_parser('upgrade', help='Update a workspace that already uses accounts to this release')
+    command.add_argument('--vectors', required=True, type=Path)
+    command.add_argument('--snapshot', required=True, type=Path, help='Snapshot taken after the backend stopped')
     for name, text in (('access-link', 'Write a new activation or password-reset link for one person'),
                        ('disable', 'Block one account and end its sessions'), ('enable', 'Allow a disabled account again')):
         command = commands.add_parser(name, help=text)
@@ -364,6 +400,10 @@ def main(arguments=None):
             return
         if args.command in ('enable', 'disable'):
             print('Account status is now ' + set_enabled(args.vectors, args.email, args.command == 'enable'))
+            return
+        if args.command == 'upgrade':
+            upgrade(args.vectors, args.snapshot)
+            print('upgrade completed')
             return
         if args.command == 'preview':
             people = preview(args.vectors, load_mapping(args.mapping))

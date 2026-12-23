@@ -8,11 +8,12 @@ from pathlib import Path
 import sqlite3
 from typing import Iterable
 
-from app.core.account_schema import ACCOUNT_SCHEMA, TOKEN_SCHEMA
+from app.core.account_schema import ACCOUNT_SCHEMA, FIRST_ACCOUNT_SCHEMA, TOKEN_SCHEMA
 from app.core.config import settings
 from app.core.identity import SYSTEM_SCOPE, Member, MissingScopeError, require_scope
 from app.models.schemas import DocumentItem
 from app.core.exceptions import DocumentStorageException
+from app.services.conversation_service import erase_quotes
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,7 @@ class DocumentRepository:
         private_directory(self.database_path.parent)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version == ACCOUNT_SCHEMA:
+            if version in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
                 raise RuntimeError("This workspace uses accounts; shared and personal tokens cannot open it.")
             if version not in (0, 1, TOKEN_SCHEMA):
                 raise RuntimeError("Unsupported document metadata schema version.")
@@ -70,7 +71,12 @@ class DocumentRepository:
         if not self.database_path.is_file():
             raise RuntimeError("Accounts are not set up. Run python -m operations.accounts create-admin first.")
         with self.connection() as db:
-            if db.execute("PRAGMA user_version").fetchone()[0] != ACCOUNT_SCHEMA:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version == FIRST_ACCOUNT_SCHEMA:
+                raise RuntimeError("This workspace needs an update. Run python -m operations.accounts upgrade first.")
+            if version > ACCOUNT_SCHEMA:
+                raise RuntimeError("This workspace was updated by a newer release.")
+            if version != ACCOUNT_SCHEMA:
                 raise RuntimeError("This workspace still uses tokens. Run python -m operations.accounts migrate first.")
             if db.execute("PRAGMA foreign_key_check").fetchone():
                 raise RuntimeError("Some records have no valid workspace or person. Restore a snapshot before starting.")
@@ -171,6 +177,8 @@ class DocumentRepository:
                 key = 'workspace_id,user_id,message_id' if self.accounts else 'owner_id,message_id'
                 for table in ('feedback', 'feedback_sources'):
                     db.execute(f"DELETE FROM {table} WHERE ({key}) IN (SELECT {key} FROM feedback_sources WHERE doc_id=?)", (document.id,))
+                if self.accounts:
+                    erase_quotes(db, document.id)
             db.execute(
                 "UPDATE documents SET status=?, index_name=?, payload=?, cleanup_pending=?, updated_at=? WHERE id=?",
                 (document.status, index_name if index_name is not None else row['index_name'], document.model_dump_json(),
