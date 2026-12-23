@@ -74,3 +74,6 @@ github.md
 
 frontend/test-results/
 frontend/playwright-report/
+
+# Operator files: owner mappings, one-time links and snapshots
+/private/

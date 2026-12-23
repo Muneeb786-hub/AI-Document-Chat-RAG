@@ -1,6 +1,7 @@
 # Access-model decision and acceptance criteria
 
-The current supported model remains a single shared workspace with a bearer token. All holders
+This first section records the original decision about the shared token; [Accounts mode](#accounts-mode)
+describes the multi-user model that followed. With a shared token, all holders
 can list, read, retrieve, rebuild and delete every workspace document. The UI explicitly says this.
 A shared token is not per-user authentication, role-based authorization or tenant isolation.
 
@@ -24,29 +25,24 @@ Future multi-user acceptance requirements:
 - Add adversarial two-workspace tests for every endpoint, restart/recovery, cross-document citation
   leakage and concurrent deletion before enabling the feature. A client-side filter is insufficient.
 
-This document is a design decision and test specification, not an implemented tenancy claim.
+These requirements were written before accounts existed and guided their tests.
 
 ## Private-corpus implementation update
 
 The later [High-finding remediation](high-findings-remediation.md) implements personal bearer
-credentials and durable private-corpus ownership. The collaboration/reader/editor/SSO design above
-is still a future migration specification, not a feature claim. Review the explicit legacy migration
+credentials and durable private-corpus ownership. Review the explicit legacy migration
 and backup instructions before enabling multiple identities.
 
 Document access without an owner fails closed. Startup recovery and offline ownership migration must
 request `system_scope()` explicitly; request handlers must never use it. Public health routes receive
 no document scope.
 
-## Accounts groundwork (not enabled)
+## Accounts mode
 
-Schema 3 adds users, workspaces, memberships, sessions, one-time links and audit events, and moves each
-document from an owner to a workspace. The application still runs only in the two token modes above and
-refuses to open a schema 3 workspace. `python -m operations.accounts preview` shows what a migration would
-create; see [Deployment](deployment.md#accounts-migration-preview-only).
-
-Sign-in, sign-out, activation, password reset and password change exist under `/api/v1/auth`, but answer
-only in `ACCESS_MODE=accounts`, which startup refuses in this release. In that mode access tokens are not
-accepted. Rules that already hold:
+`ACCESS_MODE=accounts` implements the multi-user design above, without SSO. Schema 3 adds users, workspaces,
+memberships, sessions, one-time links and audit events, and documents belong to a workspace. Access tokens
+are not accepted in this mode, and token modes refuse to open such a workspace. See
+[Deployment](deployment.md#accounts) for setup and migration.
 
 - Sessions are random cookies that page scripts cannot read. Only a hash is stored. They end after 8 hours
   without use, after 7 days, on sign-out, on any password change, and when an operator disables the account.
@@ -57,7 +53,8 @@ accepted. Rules that already hold:
 - Links work once and expire after 72 hours. Operators create replacements with
   `python -m operations.accounts access-link`, and block or restore a person with `disable` and `enable`.
 - The address limit uses the direct network peer. Behind a proxy everyone would share one address, so
-  trusted-proxy settings are required before deployment.
+  [trusted-proxy settings](deployment.md#before-anyone-uses-it-over-the-internet) are required.
+- The interactive API pages (`/docs`, `/redoc`) are off, because they load scripts from another site.
 
 Workspaces and roles in accounts mode:
 
@@ -68,7 +65,8 @@ Workspaces and roles in accounts mode:
 - Readers ask, compare, extract and give feedback. Editors also upload and rebuild, and delete their own
   uploads. Admins delete any document and manage members. The last active admin cannot leave or be demoted.
 - Reads are checked again as the reply is sent, so an answer is withheld from someone removed, signed out
-  or disabled while it was being generated.
+  or disabled while it was being generated. Changes are checked again once the request has fully arrived, so
+  a slow upload cannot outlast the person's access.
 - Invitations are for one email address, work once, expire after 72 hours, and stop working when the admin
   who made them loses that role. They can create an account but never set an existing person's password.
 - An invitation does not prove that the person owns the email address, because no email is sent.

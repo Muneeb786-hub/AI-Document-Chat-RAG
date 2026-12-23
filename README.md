@@ -6,10 +6,9 @@ A PDF knowledge workspace built with **Next.js 16, React 19, FastAPI, SQLite and
 It demonstrates durable document ingestion, scoped retrieval, inspectable source references and
 failure-safe streaming—not just a chat interface around an upload button.
 
-**Portfolio scope:** a tested, self-hostable application with one backend writer. The legacy demo
-token shares one corpus. Optional personal credentials enable private corpora with durable owner
-scoping; configure them before sharing access between different users. This is not a deployed
-multi-tenant enterprise service.
+**Portfolio scope:** a tested, self-hostable application with one backend writer. In accounts mode people
+sign in, belong to workspaces, and have a role in each. The simpler token modes share one corpus or give
+each configured credential a private one. This is not a deployed multi-tenant enterprise service.
 
 ![Demo workspace with a real retrieved source excerpt](docs/screenshots/workspace-desktop.png)
 
@@ -25,7 +24,8 @@ excerpts, not generated model answers. No customer documents or provider keys ar
 - Rerank a bounded vector candidate pool using exact query coverage; retain original cosine scores.
 - Inspect exact page-relative Unicode offsets and highlighted snippets through stable source labels.
 - Stream live-provider answers with source-reference validation; surface outages and incomplete streams.
-- Configure personal bearer credentials for private corpora, with explicit legacy-owner migration.
+- Sign in with accounts, switch workspaces, invite people, and give each a reader, editor or admin role.
+- Or use access tokens: one shared corpus, or personal credentials with private corpora.
 - Compare retrieved evidence by document ID and save private, client-reported response feedback.
 - Parse PDFs in bounded child processes, with Linux syscall confinement in the supported containers.
 - Use isolated **demo mode** for lexical retrieval and quoted excerpts with no provider calls.
@@ -65,8 +65,11 @@ label to inspect its exact excerpt. Follow the [five-minute demo walkthrough](do
 docker compose down
 ```
 
-Named volumes persist. **Do not use `down --volumes` on valuable data.** Startup requires a token even
-in demo mode. Live mode requires deliberate `APP_MODE=live`, explicit `ALLOW_EXTERNAL_AI=true` consent and an OpenAI key; it can
+This starts token mode, which needs no setup. To try sign-in, workspaces and roles instead, follow
+[Set up accounts](docs/deployment.md#accounts).
+
+Named volumes persist. **Do not use `down --volumes` on valuable data.** Token mode requires a token
+even in demo mode. Live mode requires deliberate `APP_MODE=live`, explicit `ALLOW_EXTERNAL_AI=true` consent and an OpenAI key; it can
 incur provider charges and is not needed for the portfolio demo. Set the browser-reachable API URL
 before building the frontend. See [deployment and restore instructions](docs/deployment.md).
 
@@ -87,7 +90,7 @@ the application does not silently regenerate embeddings on startup.
 
 ```mermaid
 flowchart LR
-  Browser[Next.js workspace] -->|Bearer token / HTTP and SSE| API[FastAPI]
+  Browser[Next.js workspace] -->|Session cookie or token / HTTP and SSE| API[FastAPI]
   API --> Journal[SQLite lifecycle journal]
   API --> Files[Persistent source PDFs]
   API --> Extract[PyMuPDF page text and bounded chunks]
@@ -131,6 +134,10 @@ npm run build
 # Browser acceptance: requires a disposable running demo stack and its token
 npx playwright install chromium
 npm run test:e2e
+
+# The same for accounts, from the repository root: migrates a disposable stack, then runs its browser flows
+COMPOSE_PROJECT_NAME=accounts-smoke-local APP_MODE=demo python scripts/accounts_smoke.py /tmp/accounts-admin.tsv
+(cd frontend && E2E_ACCOUNTS=1 ACCOUNTS_LINKS_FILE=/tmp/accounts-admin.tsv npm run test:e2e)
 ```
 
 Verified runtime baseline [`d88a9d3`](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/runs/48805757017)
@@ -149,8 +156,8 @@ is not a general semantic-entailment judge. See [evaluation definitions and limi
 
 ## Remaining production requirements
 
-- Personal credentials and explicit legacy-owner migration must be configured for private corpora;
-  password login, SSO, collaborative roles and independently audited enterprise tenancy are not implemented.
+- Accounts have no second factor, SSO, public sign-up or email delivery; an admin or operator passes links on
+  privately. Tenancy has not been independently audited.
 - Independently reviewed evaluation data, live-provider quality measurements and broader language coverage.
 - OCR if required by a real use case; it is currently unsupported.
 - Representative workload/SLO testing and larger-corpus retrieval checks. Bounded parser isolation and a

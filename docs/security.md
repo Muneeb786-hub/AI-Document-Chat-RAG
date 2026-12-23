@@ -2,6 +2,9 @@
 
 ## Workspace access
 
+There are two access modes. [Accounts mode](access-model.md#accounts-mode) gives people their own sign-in,
+workspaces and roles. The rest of this section describes token mode, the default.
+
 `WORKSPACE_ACCESS_TOKEN` is required in live and demo mode. Generate at least 32 random characters
 with `secrets.token_urlsafe(32)` and distribute it privately. All token holders share the corpus and
 can upload, read, query and delete documents. This is a single-workspace access gate, not individual
@@ -38,6 +41,9 @@ from new searches. Re-ingest source documents to the new model/dimension-specifi
 - Prompt delimiting and regex injection detection are defense-in-depth heuristics; they do not create
   an immutable security boundary or guarantee factual answers.
 
+- The website refuses to be framed and sends no referrer. It has no script allowlist (a stricter
+  Content-Security-Policy), so escaping remains the main defence against injected scripts.
+
 ## Privacy and remaining limitations
 
 Live embeddings send document text and search queries to OpenAI. Generation applies best-effort regex
@@ -49,6 +55,6 @@ processing sensitive customer data. Query text and request validation payloads a
 Document metadata and lifecycle cleanup now persist in SQLite; failed uploads retain their source
 for explicit retry or deletion. Pending/failed/deleted records are excluded from retrieval. Startup
 reconciliation makes no provider calls. See `document-lifecycle.md` for retention and backup behavior.
-Audit records, per-user permissions, provider billing quotas and worker-level parser isolation remain
-follow-up work. Do not describe this P0 baseline as
+Accounts mode records sign-ins, membership changes and invitations, but there is no screen to read those
+records. Provider billing quotas remain follow-up work. Do not describe this P0 baseline as
 an enterprise multi-tenant security implementation.

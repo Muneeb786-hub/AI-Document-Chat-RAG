@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.core import account_schema, passwords
+from app.core import passwords
 from app.core.config import Settings, settings
 from app.main import app
 from app.services import account_service as service_module
@@ -322,11 +322,8 @@ def test_busy_password_checks_are_refused_not_queued_forever(monkeypatch):
     assert asyncio.run(exercise()) == 503
 
 
-def test_accounts_mode_cannot_start_yet_and_needs_https(monkeypatch):
+def test_accounts_mode_needs_https_except_on_this_computer():
     options = {'_env_file': None, 'APP_MODE': 'demo', 'ACCESS_MODE': 'accounts'}
-    with pytest.raises(RuntimeError, match='not available'):
-        Settings(**options).validate_runtime()
-    monkeypatch.setattr(account_schema, 'ACCOUNTS_AVAILABLE', True)
     Settings(**options, BACKEND_CORS_ORIGINS=['https://documents.example.test', ORIGIN]).validate_runtime()
     Settings(**options, BACKEND_CORS_ORIGINS=[ORIGIN], SECURE_COOKIES=False).validate_runtime()
     with pytest.raises(RuntimeError, match='https'):

@@ -1,13 +1,13 @@
 # Deployment runbook
 
 1. Copy `.env.example` to `.env` at the repository root. Generate and set `WORKSPACE_ACCESS_TOKEN`
-   (32+ random characters). Select demo for offline use. Live use requires `APP_MODE=live`, a real provider key and explicit `ALLOW_EXTERNAL_AI=true` after reviewing the [outbound data policy](medium-findings-remediation.md).
+   (32+ random characters), or set up [accounts](#accounts) instead. Select demo for offline use. Live use requires `APP_MODE=live`, a real provider key and explicit `ALLOW_EXTERNAL_AI=true` after reviewing the [outbound data policy](medium-findings-remediation.md).
 2. Configure `NEXT_PUBLIC_API_URL` to the API origin reachable from the visitor's browser before the
    frontend build. Docker defaults to `http://localhost:8008`; local frontend development defaults to
    `http://localhost:8000`. Set allowed browser origins in `BACKEND_CORS_ORIGINS`.
 3. Run `docker compose up --build`. Backend port 8008 is loopback-only; frontend uses port 3002.
    For remote deployment put the services behind an HTTPS reverse proxy and keep the origin private.
-4. Enter the workspace access token in the UI. It is not saved across reloads.
+4. Enter the workspace access token in the UI. It is not saved across reloads. In accounts mode, sign in.
 5. Verify upload -> search -> inspect real source chunks -> delete. Check unauthenticated API requests
    return 401 and provider failures are visible. Confirm the displayed live/demo label.
 
@@ -35,7 +35,8 @@ explicit trusted proxy allowlist. Do not publish the workspace token through `NE
 `.github/workflows/ci.yml` runs backend regressions and the offline retrieval benchmark, frontend
 regressions/lint/production build, then builds both containers. A disposable demo workspace checks
 anonymous denial, browser availability, upload/search, backend restart with preserved volumes,
-retrieval of the same document ID and deletion. CI removes only its own disposable Compose volumes.
+retrieval of the same document ID and deletion. It then migrates two personal corpora in those containers
+to accounts and checks sign-in, isolation, roles and invitations in a browser. CI removes only its own disposable Compose volumes.
 It receives no production credentials and does not publish images or deploy to a server.
 
 Backend direct and transitive versions are pinned with `requirements.txt` and `constraints.txt`.
@@ -89,28 +90,90 @@ and reset links, and prints the member list. Review that list before starting th
 can bring back people who were removed after it was taken. Snapshots of such a workspace contain email
 addresses and password hashes, so protect them like the documents themselves.
 
-## Accounts migration (preview only)
+## Accounts
 
-Accounts are being added in stages and cannot be switched on yet. `migrate` and `create-admin` refuse to
-run from the command line in this release, because no released mode can open a migrated workspace.
+With `ACCESS_MODE=accounts` people sign in with an email address and password. The default is still
+`ACCESS_MODE=token`. The switch to accounts is one-way for a workspace: afterwards tokens cannot open it.
 
-`preview` is available now. Stop the backend, then write a JSON file that maps every current owner ID to an
-email address, readable only by you (`chmod 600`). Shared-token documents belong to the owner `legacy`.
+The commands below use demo storage. For live storage remove `/demo` from the paths. Run them from the
+repository root, with the same environment as the application.
 
-```json
-{"legacy": "owner@example.com"}
-```
+### New installation
 
 ```sh
-python -m operations.accounts preview --vectors /path/to/vectors/demo --mapping /private/mapping.json
+export ACCESS_MODE=accounts APP_MODE=demo
+docker compose build
+mkdir -m 700 private    # On Linux: sudo chown 1000 private
+docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
+  python -m operations.accounts create-admin --vectors /app/data/chroma_db/demo \
+  --email you@example.com --links-output /private/links.tsv --app-url http://localhost:3002
+docker compose up -d --wait
 ```
 
-It lists the accounts, workspaces and record counts that a migration would create, and changes no records.
-It refuses a mapping that misses an owner or gives two owners the same address.
+Open the link in `private/links.tsv` to choose a password, then delete that file. Links work once and expire
+after 72 hours. Invite everyone else from **Members** in the application. No email is sent.
 
-The migration itself requires a matching snapshot, runs in one transaction under the workspace lock, and
-compares every record before committing. To roll back, restore the snapshot into empty storage and run the
-previous release. Work done after a migration is not in that snapshot and would be lost.
+### Existing installation
+
+1. Stop the backend: `docker compose stop backend`.
+2. Create `private` as above. In it, write `mapping.json`, which maps every current owner ID to an email
+   address, and run `chmod 600 private/mapping.json`. Shared-token documents belong to the owner `legacy`.
+
+   ```json
+   {"legacy": "owner@example.com"}
+   ```
+
+3. See what would be created. `preview` changes nothing, and refuses a mapping that misses an owner or gives
+   two owners the same address.
+
+   ```sh
+   docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
+     python -m operations.accounts preview --vectors /app/data/chroma_db/demo --mapping /private/mapping.json
+   ```
+
+4. Take a snapshot and keep it: `migrate` requires one that matches the current data.
+
+   ```sh
+   docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
+     python -m operations.snapshot backup --vectors /app/data/chroma_db/demo --uploads /app/data/uploads/demo \
+     --snapshot /private/before-accounts
+   ```
+
+5. Migrate. This runs in one transaction and compares every record before committing.
+
+   ```sh
+   docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
+     python -m operations.accounts migrate --vectors /app/data/chroma_db/demo --mapping /private/mapping.json \
+     --snapshot /private/before-accounts --links-output /private/links.tsv --app-url http://localhost:3002
+   ```
+
+6. Set `ACCESS_MODE=accounts`, start the application, and send each person their link privately.
+
+To roll back, restore the snapshot into empty storage and use `ACCESS_MODE=token`. Work done after the
+migration is not in that snapshot and would be lost.
+
+### Helping people later
+
+These are safe while the application runs. `access-link` writes a new activation or password-reset link:
+
+```sh
+docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
+  python -m operations.accounts access-link --vectors /app/data/chroma_db/demo \
+  --email person@example.com --links-output /private/reset.tsv --app-url http://localhost:3002
+```
+
+`disable` and `enable` take only `--vectors` and `--email`. Disabling ends that person's sessions at once.
+
+### Before anyone uses it over the internet
+
+- Serve the website and the API over HTTPS on the same site, such as `app.example.com` and
+  `api.example.com`. Browsers do not send the session cookie between unrelated domains.
+- List the exact website address in `BACKEND_CORS_ORIGINS`, and pass it as `--app-url`.
+- Behind a reverse proxy, everyone appears to come from one address, so fifty failed sign-ins would block
+  everybody for up to 15 minutes. Start Uvicorn with `--proxy-headers --forwarded-allow-ips <proxy address>`
+  instead of `--no-proxy-headers`, and keep the API reachable only through that proxy.
+- Safari refuses Secure cookies on `http://localhost`. For local use in Safari set `SECURE_COOKIES=false`;
+  startup refuses that setting with any other address.
 
 ## P2 status and no-cost boundary
 
