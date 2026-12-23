@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.identity import current_member
 from app.core.sessions import accounts_only
+from app.services.usage_service import usage_service
 from app.services.workspace_service import workspace_service
 
 router = APIRouter(dependencies=[Depends(accounts_only)])
@@ -36,6 +37,12 @@ async def _call(method, *arguments):
 @router.patch('')
 async def rename(body: Rename):
     return await _call('rename', body.name)
+
+
+@router.get('/usage')
+async def usage():
+    """Totals for the whole workspace: never a count per person, and never a cost."""
+    return await asyncio.to_thread(usage_service().summary, current_member())
 
 
 @router.get('/members')

@@ -35,7 +35,7 @@ class DocumentRepository:
         private_directory(self.database_path.parent)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
+            if FIRST_ACCOUNT_SCHEMA <= version <= ACCOUNT_SCHEMA:
                 raise RuntimeError("This workspace uses accounts; shared and personal tokens cannot open it.")
             if version not in (0, 1, TOKEN_SCHEMA):
                 raise RuntimeError("Unsupported document metadata schema version.")
@@ -72,7 +72,7 @@ class DocumentRepository:
             raise RuntimeError("Accounts are not set up. Run python -m operations.accounts create-admin first.")
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version == FIRST_ACCOUNT_SCHEMA:
+            if FIRST_ACCOUNT_SCHEMA <= version < ACCOUNT_SCHEMA:
                 raise RuntimeError("This workspace needs an update. Run python -m operations.accounts upgrade first.")
             if version > ACCOUNT_SCHEMA:
                 raise RuntimeError("This workspace was updated by a newer release.")
@@ -112,7 +112,10 @@ class DocumentRepository:
         if self.accounts:
             if not isinstance(scope, Member):
                 raise MissingScopeError()  # Nothing may create a document without a workspace and a person.
+            from app.services.usage_service import check_room
             with self.connection() as db:
+                db.execute('BEGIN IMMEDIATE')
+                check_room(db, scope.workspace_id, document.file_size_bytes)
                 db.execute(
                     "INSERT INTO documents (id,status,index_name,payload,cleanup_pending,updated_at,workspace_id,created_by) VALUES (?,?,?,?,?,?,?,?)",
                     (document.id, document.status, index_name, document.model_dump_json(), int(cleanup_pending),

@@ -14,7 +14,7 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, CONVERSATION_TABLES, DOCUMENT_TABLES, FIRST_ACCOUNT_SCHEMA, TOKEN_SCHEMA,
+from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, CONVERSATION_TABLES, DOCUMENT_TABLES, FIRST_ACCOUNT_SCHEMA, QUESTION_TABLES, TOKEN_SCHEMA,
                                      hash_token, normalize_email)
 from app.core.storage_privacy import private_directory
 from app.core.workspace_lock import WorkspaceLock
@@ -59,7 +59,7 @@ def normalize_mapping(mapping):
 
 def _require_token_schema(db):
     version = db.execute('PRAGMA user_version').fetchone()[0]
-    if version in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
+    if FIRST_ACCOUNT_SCHEMA <= version <= ACCOUNT_SCHEMA:
         raise ValueError('This workspace already uses accounts')
     if version != TOKEN_SCHEMA:
         raise ValueError('Start the current release once before migrating, so its metadata schema is up to date')
@@ -167,7 +167,7 @@ def _apply(db, people, before, now):
         db.execute(f'ALTER TABLE {table} RENAME TO old_{table}')
     for index in ('documents_status', 'documents_owner', 'feedback_document', 'feedback_expiry'):
         db.execute(f'DROP INDEX IF EXISTS {index}')
-    for statement in ACCOUNT_TABLES + DOCUMENT_TABLES + CONVERSATION_TABLES:
+    for statement in ACCOUNT_TABLES + DOCUMENT_TABLES + CONVERSATION_TABLES + QUESTION_TABLES:
         db.execute(statement)
     tokens, owners = {}, {}
     for person in people:
@@ -247,19 +247,21 @@ def migrate(vectors, mapping, snapshot, links_output, app_url):
 
 
 def upgrade(vectors, snapshot):
-    """Add the tables for saved conversations to a workspace that already uses accounts. Existing rows stay as they are."""
+    """Add the tables that this release needs to a workspace that already uses accounts. Existing rows stay as they are."""
     with WorkspaceLock(vectors), _connect(_database(vectors)) as db:
         db.execute('BEGIN IMMEDIATE')
         try:
             version = db.execute('PRAGMA user_version').fetchone()[0]
             if version == ACCOUNT_SCHEMA:
                 raise ValueError('This workspace is already up to date')
-            if version != FIRST_ACCOUNT_SCHEMA:
+            if not FIRST_ACCOUNT_SCHEMA <= version < ACCOUNT_SCHEMA:
                 raise ValueError('This workspace does not use accounts')
             _verify_snapshot(snapshot, _full_contents(db), _full_contents)
-            for statement in CONVERSATION_TABLES:
-                db.execute(statement)
-            db.execute("INSERT INTO audit_events (occurred_at,action) VALUES (?,'conversations_enabled')", (int(time.time()),))
+            for step, action, tables in ((4, 'conversations_enabled', CONVERSATION_TABLES), (5, 'question_limits_enabled', QUESTION_TABLES)):
+                if version < step:
+                    for statement in tables:
+                        db.execute(statement)
+                    db.execute('INSERT INTO audit_events (occurred_at,action) VALUES (?,?)', (int(time.time()), action))
             db.execute(f'PRAGMA user_version={ACCOUNT_SCHEMA}')
             db.execute('COMMIT')
         except BaseException:
@@ -291,7 +293,7 @@ def _accounts_transaction(vectors):
     with _connect(_database(vectors)) as db:
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('BEGIN IMMEDIATE')
-        if db.execute('PRAGMA user_version').fetchone()[0] not in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
+        if not FIRST_ACCOUNT_SCHEMA <= db.execute('PRAGMA user_version').fetchone()[0] <= ACCOUNT_SCHEMA:
             raise ValueError('This workspace does not use accounts')
         yield db
         db.execute('COMMIT')
@@ -349,7 +351,7 @@ def clear_restored_access(directory):
     A backup can bring back people who were removed after it was taken. Databases without accounts are untouched.
     """
     with _connect(_database(directory), read_only=True) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] not in (FIRST_ACCOUNT_SCHEMA, ACCOUNT_SCHEMA):
+        if not FIRST_ACCOUNT_SCHEMA <= db.execute('PRAGMA user_version').fetchone()[0] <= ACCOUNT_SCHEMA:
             return None
     with _connect(_database(directory)) as db:
         db.execute('PRAGMA secure_delete=ON')

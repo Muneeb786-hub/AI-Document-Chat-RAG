@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+from contextlib import nullcontext
 from typing import AsyncGenerator, Dict, List, Optional
 from app.core.logging import logger
 from app.core.config import settings
@@ -149,16 +150,17 @@ class RAGService:
     async def stream_rag_chat(self, query: str, document_ids: Optional[List[str]] = None,
                               top_k: int = 4, score_threshold: Optional[float] = None,
                               temperature: Optional[float] = None, save=None,
-                              earlier_questions: Optional[List[str]] = None) -> AsyncGenerator[str, None]:
+                              earlier_questions: Optional[List[str]] = None, question=None) -> AsyncGenerator[str, None]:
         try:
-            completed = await self.complete_question(query, earlier_questions) if earlier_questions else query
-            searched_for = completed if completed not in (None, query) else None
-            response = await self.query_rag_sync(
-                query=searched_for or query, document_ids=document_ids, top_k=top_k,
-                score_threshold=score_threshold, temperature=temperature,
-            )
-            # Saved before anything is shown, so an answer on screen is never missing after a reload.
-            saved = await save(response, searched_for) if save else None
+            async with question or nullcontext():
+                completed = await self.complete_question(query, earlier_questions) if earlier_questions else query
+                searched_for = completed if completed not in (None, query) else None
+                response = await self.query_rag_sync(
+                    query=searched_for or query, document_ids=document_ids, top_k=top_k,
+                    score_threshold=score_threshold, temperature=temperature,
+                )
+                # Saved before anything is shown, so an answer on screen is never missing after a reload.
+                saved = await save(response, searched_for) if save else None
             yield 'data: {"citations": []}\n\n'
             if searched_for:
                 yield "data: " + json.dumps({"searched_for": searched_for}) + "\n\n"

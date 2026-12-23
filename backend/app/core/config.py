@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # Both are needed before any paid call: the switch, and a ceiling above zero for the whole server.
     PAID_AI_ENABLED: bool = False
     MONTHLY_AI_BUDGET_USD: float = Field(default=0, ge=0, le=1000, allow_inf_nan=False)
+    # Accounts mode only, for each workspace. Questions reset each calendar month (UTC); the rest counts what is kept now.
+    WORKSPACE_MONTHLY_QUESTIONS: int = Field(default=500, ge=0)
+    WORKSPACE_MAX_DOCUMENTS: int = Field(default=100, ge=0)
+    WORKSPACE_MAX_STORAGE_MB: int = Field(default=500, ge=0)
     MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
     MAX_EXTRACTED_CHARACTERS: int = Field(default=2_000_000, ge=1000)
 
