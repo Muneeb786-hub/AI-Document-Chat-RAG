@@ -1,14 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+import asyncio
 from fastapi.responses import StreamingResponse
 
 from app.models.schemas import (
     ChatQueryRequest,
     ChatQueryResponse,
+    ChatStreamRequest,
     StructuredExtractionRequest,
     StructuredExtractionResponse,
 )
 from app.services.rag_service import rag_service
 from app.services.security_service import security_service
+from app.core.config import settings
+from app.core.identity import current_member
+from app.services.conversation_service import conversation_service
 from app.core.rate_limiter import rate_limit_chat_dependency
 
 router = APIRouter()
@@ -21,7 +26,7 @@ router = APIRouter()
     summary="Stream Grounded RAG Chat Response",
     description="Delivers the validated answer and grounded citations via Server-Sent Events (SSE).",
 )
-async def stream_chat_response(payload: ChatQueryRequest) -> StreamingResponse:
+async def stream_chat_response(payload: ChatStreamRequest) -> StreamingResponse:
     # 1. Adversarial prompt injection inspection
     is_suspicious, reason = security_service.inspect_prompt_injection(payload.query)
     if is_suspicious:
@@ -33,6 +38,17 @@ async def stream_chat_response(payload: ChatQueryRequest) -> StreamingResponse:
     # 2. Input sanitization and length bounds
     sanitized_query = security_service.sanitize_user_query(payload.query)
 
+    save = None
+    if payload.conversation_id is not None:
+        if settings.ACCESS_MODE != "accounts":
+            raise HTTPException(400, "Saved conversations need accounts mode.")
+        service, member = conversation_service(), current_member()
+        await asyncio.to_thread(service.check, member, payload.conversation_id)
+
+        async def save(response):
+            return await asyncio.to_thread(service.save, member, payload.conversation_id, sanitized_query, payload.document_ids,
+                                           response, settings.APP_MODE)
+
     return StreamingResponse(
         rag_service.stream_rag_chat(
             query=sanitized_query,
@@ -40,6 +56,7 @@ async def stream_chat_response(payload: ChatQueryRequest) -> StreamingResponse:
             top_k=payload.top_k,
             score_threshold=payload.score_threshold,
             temperature=payload.temperature,
+            save=save,
         ),
         media_type="text/event-stream",
         headers={

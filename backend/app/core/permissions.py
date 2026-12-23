@@ -33,6 +33,11 @@ ROUTES = {
     ('PUT', '/feedback/{message_id}'): READ,
     ('GET', '/feedback/{message_id}'): READ,
     ('DELETE', '/feedback/{message_id}'): READ,
+    # Conversations are private: these only ever reach the person's own.
+    ('GET', '/conversations'): READ,
+    ('GET', '/conversations/{conversation_id}'): READ,
+    ('PATCH', '/conversations/{conversation_id}'): READ,
+    ('DELETE', '/conversations/{conversation_id}'): READ,
     ('POST', '/documents/upload'): WRITE,
     ('POST', '/documents/sample'): WRITE,
     ('POST', '/documents/{doc_id}/retry'): WRITE,
