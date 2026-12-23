@@ -14,6 +14,7 @@ import { Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
 import { exportChatAsMarkdown, exportChatAsJSON } from '@/lib/export';
 import { MAX_COMPARED_DOCUMENTS } from '@/lib/selection';
 import { ComparisonPanel } from '@/components/documents/ComparisonPanel';
+import { ConversationsDialog } from '@/components/chat/ConversationsDialog';
 import type { Role } from '@/lib/api';
 import { ModalFrame } from '@/components/common/ModalFrame';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
@@ -65,6 +66,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
     });
   };
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
+  const [isConversationsOpen, setIsConversationsOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
@@ -76,7 +78,9 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
     sendMessage,
     stopStreaming,
     clearChat,
-  } = useChatStream(selectedDocIds, ragSettings);
+    openConversation,
+    isOpen,
+  } = useChatStream(selectedDocIds, ragSettings, signedIn);
 
   // Global Keyboard Shortcuts (Cmd+K / Ctrl+K and Cmd+B / Ctrl+B)
   useEffect(() => {
@@ -124,6 +128,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
         signedIn={signedIn}
+        onOpenConversations={signedIn ? () => setIsConversationsOpen(true) : undefined}
       />
 
       {error && <div role="alert" className="px-4 py-3 bg-red-950 text-red-200 text-sm">{error}</div>}
@@ -198,6 +203,12 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
           </aside>
         )}
       </div>
+
+      {isConversationsOpen && <ConversationsDialog
+        onOpen={conversation => { openConversation(conversation); setIsConversationsOpen(false); }}
+        onDeleted={id => { if (isOpen(id)) clearChat(); }}
+        onClose={() => setIsConversationsOpen(false)}
+      />}
 
       {comparisonIds && <ComparisonPanel key={comparisonIds.join(',')} documents={comparisonIds.map(id=>documents.find(document=>document.id===id)).filter((document):document is NonNullable<typeof document>=>Boolean(document))} onClose={()=>setComparisonIds(null)} />}
 

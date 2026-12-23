@@ -79,6 +79,29 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await reader.getByRole('textbox').fill('What does multi-head attention project?');
   await reader.getByRole('textbox').press('Enter');
   await expect(reader.getByRole('button', { name: /^S1 demo_transformer_excerpt/ })).toBeVisible();
+
+  // The answer survives a reload, for this person only.
+  await reader.reload();
+  await button(reader, 'Conversations').click();
+  const saved = reader.getByRole('dialog', { name: 'Your conversations' });
+  await saved.getByRole('button', { name: 'Rename What does multi-head attention project?' }).click();
+  await saved.getByLabel('Title').fill('Attention notes');
+  await button(reader, 'Save').click();
+  expect(await fitsWidth(reader)).toBe(true);
+  await button(reader, 'Attention notes').click();
+  await reader.getByRole('button', { name: /^S1 demo_transformer_excerpt/ }).click();
+  await expect(reader.locator('mark').first()).toBeVisible();
+  await reader.getByRole('button', { name: 'Close source inspector' }).click();
+  await button(page, 'Conversations').click();
+  await expect(page.getByText('No saved conversations yet')).toBeVisible();
+  await button(page, 'Close').click();
+  await button(reader, 'Conversations').click();
+  await button(reader, 'Delete Attention notes').click();
+  await button(reader, 'Yes, delete').click();
+  await expect(reader.getByText('No saved conversations yet')).toBeVisible();
+  await button(reader, 'Close').click();
+  await expect(reader.getByRole('button', { name: /^S1 / })).toHaveCount(0);
+
   // The same link cannot be used again.
   const second = await context.newPage();
   await second.goto(link);

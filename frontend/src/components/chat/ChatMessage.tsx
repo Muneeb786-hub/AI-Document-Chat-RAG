@@ -27,11 +27,11 @@ interface ChatMessageProps {
 
 export function ChatMessage({ message, onCitationClick, activeCitation }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
-  const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
+  const [feedback, setFeedback] = useState<'up' | 'down' | null>(message.rating ?? null);
   const [savingFeedback, setSavingFeedback] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSaved, setFeedbackSaved] = useState(false);
-  const canVote = Boolean(message.feedbackDocumentIds?.length && !message.error && !message.isStreaming && message.metrics);
+  const canVote = Boolean(message.feedbackDocumentIds?.length && !message.error && !message.isStreaming);
   const isAssistant = message.role === 'assistant';
 
   const handleCopy = () => {
