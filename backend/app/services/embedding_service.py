@@ -5,6 +5,7 @@ from typing import List
 from openai import AsyncOpenAI
 from app.core.config import settings
 from app.core.data_policy import prepare_provider_text
+from app.core.spending import PaidCallsUnavailable, paid_call, report
 from app.core.logging import logger
 from app.core.exceptions import LLMServiceException
 from app.interfaces.embedding import BaseEmbeddingService
@@ -17,7 +18,7 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
         self._model = settings.EMBEDDING_MODEL
         self._dimension = settings.EMBEDDING_DIMENSION
         key = settings.OPENAI_API_KEY.strip()
-        self._client = AsyncOpenAI(api_key=key, timeout=60.0, max_retries=2) if settings.APP_MODE == "live" and key and key != "your_openai_api_key_here" else None
+        self._client = AsyncOpenAI(api_key=key, timeout=60.0, max_retries=0) if settings.APP_MODE == "live" and key and key != "your_openai_api_key_here" else None
 
     @property
     def dimension(self) -> int:
@@ -46,7 +47,9 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
             vectors = []
             for start in range(0, len(texts), 64):
                 batch = texts[start:start+64]
-                response = await self._client.embeddings.create(model=self._model, input=batch, dimensions=self._dimension)
+                response, call_id = await paid_call(self._model, batch, lambda: self._client.embeddings.create(
+                    model=self._model, input=batch, dimensions=self._dimension))
+                await report(call_id, self._model, getattr(response, "usage", None))
                 data = sorted(response.data, key=lambda item: item.index)
                 if (len(data) != len(batch) or [item.index for item in data] != list(range(len(batch)))
                         or any(len(item.embedding) != self._dimension
@@ -55,6 +58,8 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
                     raise ValueError("Unexpected embedding response dimensions or count")
                 vectors.extend(item.embedding for item in data)
             return vectors
+        except PaidCallsUnavailable:
+            raise
         except Exception as exc:
             logger.error("Embedding request failed (%s).", type(exc).__name__)
             raise LLMServiceException("Embedding generation failed. The operation was not completed.") from exc

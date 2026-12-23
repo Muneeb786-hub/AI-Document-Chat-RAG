@@ -9,6 +9,8 @@ atexit.register(_test_storage.cleanup)
 TEST_TOKEN = "test-workspace-token-" + "x" * 40
 AUTH_HEADERS = {"Authorization": f"Bearer {TEST_TOKEN}"}
 os.environ.update({
+    # Scripted providers only: there is no key, so nothing can be sent or billed.
+    "PAID_AI_ENABLED": "true", "MONTHLY_AI_BUDGET_USD": "1000",
     "ALLOW_EXTERNAL_AI":"true", "USER_CREDENTIALS":"", "LEGACY_OWNER_ID":"", "APP_MODE": "demo", "WORKSPACE_ACCESS_TOKEN": TEST_TOKEN, "OPENAI_API_KEY": "",
     "CHROMA_PERSIST_DIRECTORY": str(Path(_test_storage.name) / "vectors"),
     "UPLOAD_DIRECTORY": str(Path(_test_storage.name) / "uploads"),

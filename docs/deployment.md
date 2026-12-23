@@ -187,6 +187,42 @@ docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
 - Safari refuses Secure cookies on `http://localhost`. For local use in Safari set `SECURE_COOKIES=false`;
   startup refuses that setting with any other address.
 
+## Provider spending
+
+No paid call is made by default, in any access mode. Live mode starts, but answers and indexing are refused until
+the operator sets both:
+
+- `PAID_AI_ENABLED=true`
+- `MONTHLY_AI_BUDGET_USD`, a ceiling for the whole server, such as `5`. The default is `0`, which refuses every call.
+
+How the ceiling works:
+
+- Before each attempt the server records the highest cost that request could have, in one transaction that also
+  checks the ceiling, so requests at the same moment cannot pass it together.
+- The provider's usage report then replaces that figure. Without a report, the highest cost stays.
+- A retried request is recorded once for each attempt that the provider may have billed.
+- The month is the calendar month in UTC.
+- Prices are in `backend/app/core/spending.py`, checked against OpenAI's pricing page on December 24, 2026. A model
+  without a price cannot be used. Update the list when prices change.
+
+To see costs by workspace, for whoever runs the server only:
+
+```sh
+docker compose exec backend python -m operations.usage --vectors /app/data/chroma_db
+```
+
+Costs are estimates; the provider's invoice is final. Records are in `usage.sqlite3` beside the vectors. Restoring a
+snapshot also restores its older spending record, so check the provider's own usage page before turning calls on
+again. Also set a hard limit in the OpenAI project; OpenAI says its enforcement is not instant.
+
+### Answer model
+
+The default is `gpt-6-luna`. OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) the previous default,
+`gpt-4o-mini`, on January 14, 2027, so change `OPENAI_MODEL` if your `.env` names it. OpenAI's documentation confirms
+that the new model supports the streaming Chat Completions requests this application sends, that it accepts a temperature only with
+reasoning set to `none`, which the application sends, and that it costs less. **Its answer quality here has not been
+measured**, because that needs paid calls. Quotation checks still refuse any answer that does not match its sources.
+
 ## P2 status and no-cost boundary
 
 The repository now has build/test gates, dependency constraints, digest-pinned containers, runtime

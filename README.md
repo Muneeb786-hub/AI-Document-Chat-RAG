@@ -70,7 +70,8 @@ This starts token mode, which needs no setup. To try sign-in, workspaces and rol
 [Set up accounts](docs/deployment.md#accounts).
 
 Named volumes persist. **Do not use `down --volumes` on valuable data.** Token mode requires a token
-even in demo mode. Live mode requires deliberate `APP_MODE=live`, explicit `ALLOW_EXTERNAL_AI=true` consent and an OpenAI key; it can
+even in demo mode. Live mode requires deliberate `APP_MODE=live`, explicit `ALLOW_EXTERNAL_AI=true` consent and an OpenAI key. Paid calls stay off until you also set
+`PAID_AI_ENABLED=true` and a monthly ceiling, as [Provider spending](docs/deployment.md#provider-spending) explains. Live mode can
 incur provider charges and is not needed for the portfolio demo. Set the browser-reachable API URL
 before building the frontend. See [deployment and restore instructions](docs/deployment.md).
 
