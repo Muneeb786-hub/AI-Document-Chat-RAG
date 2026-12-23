@@ -16,7 +16,7 @@
       "GHSA-xph7-9rjv-w5fr",
       "GHSA-36p7-vc44-83pf"
     ],
-    "expires": "2026-12-25",
+    "expires": "2027-01-08",
     "scope": "embedded-rust-only",
     "reason": "No upstream fixed release is listed. This app explicitly selects embedded Rust storage, provides embeddings itself, disables collection embedding functions, and exposes no Chroma HTTP API or RBAC server. Not approved for any Chroma server deployment.",
     "evidence": [
@@ -43,7 +43,7 @@
       "GHSA-xx49-6mph-j9xm",
       "GHSA-x24x-6cph-g679"
     ],
-    "expires": "2026-12-25",
+    "expires": "2027-01-08",
     "scope": "embedded-rust-only",
     "reason": "No fixed upstream release is listed. Installed as a Chroma requirement, but only its unsupported HTTP/server adapters call this codec. Regression tests replace loads/dumps with errors during real embedded ingestion, retrieval and deletion. FastAPI uses standard JSONResponse. Not approved for new orjson call sites.",
     "evidence": [

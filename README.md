@@ -154,7 +154,7 @@ is not a general semantic-entailment judge. See [evaluation definitions and limi
 - OCR if required by a real use case; it is currently unsupported.
 - Representative workload/SLO testing and larger-corpus retrieval checks. Bounded parser isolation and a
   synthetic local load probe exist; distributed ingestion and multi-writer storage do not.
-- Review expiring Chroma/orjson advisory exceptions before **25 December 2026**; apply fixed releases
+- Review expiring Chroma/orjson advisory exceptions before **8 January 2027**; apply fixed releases
   when available. See the [exact exceptions](security/advisory-exceptions.json).
 - Operator-managed HTTPS hosting, private deployment secrets, monitoring/retention and off-machine backups.
 - Independent accessibility/security review; tested keyboard behavior is not a certification.
