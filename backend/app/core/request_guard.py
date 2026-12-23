@@ -18,7 +18,7 @@ class RequestGuardMiddleware:
         prefix = settings.API_V1_STR
         protected = path.startswith(prefix + "/") and path not in {prefix + "/health", prefix + "/ready", prefix + "/openapi.json"}
         headers = dict(scope.get("headers", []))
-        owner = "legacy"
+        owner = None  # Public routes get no document scope at all.
         if protected:
             try:
                 owner = check_workspace_token(headers.get(b"authorization", b"").decode("latin1"))

@@ -84,7 +84,7 @@ class PersistentRateLimiter:
         import sqlite3
         from app.core.identity import owner_context
         owner = owner_context.get()
-        subject = ('user:' + owner) if owner and owner != 'legacy' else 'peer:' + (request.client.host if request.client else 'unknown')
+        subject = ('user:' + owner) if isinstance(owner, str) and owner and owner != 'legacy' else 'peer:' + (request.client.host if request.client else 'unknown')
         subject = hashlib.sha256(subject.encode()).hexdigest()
         now = time.time()
         db = None

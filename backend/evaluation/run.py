@@ -79,7 +79,9 @@ def main():
                           ANONYMIZED_TELEMETRY='False')
         if args.mode != 'live':
             os.environ['OPENAI_API_KEY'] = ''
-        report = asyncio.run(evaluate(args.mode, args.top_k, args.threshold, args.dataset))
+        from app.core.identity import owner_scope
+        with owner_scope('evaluation'):
+            report = asyncio.run(evaluate(args.mode, args.top_k, args.threshold, args.dataset))
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     failed = report['mean_evidence_recall'] < 1 or (args.mode == 'live' and report['quality']['passed'] < 1)

@@ -90,10 +90,10 @@ async def test_private_users_cannot_read_query_modify_or_delete_each_others_docu
         del registry['bob']
         monkeypatch.setattr(settings,'USER_CREDENTIALS',SecretStr(json.dumps(registry)))
         assert (await client.get('/api/v1/documents',headers=headers('bob'))).status_code == 401
-    assert owner_context.get() is None
+    assert owner_context.get() == 'legacy'  # Restored to the test's own scope after every request.
 
 
-def test_legacy_migration_and_scoped_updates_never_change_ownership(tmp_path):
+def test_legacy_migration_and_scoped_updates_never_change_ownership(tmp_path,offline_scope):
     from app.models.schemas import DocumentItem
     repository = DocumentRepository(tmp_path/'metadata.sqlite3')
     document = DocumentItem(id='original',filename='source.pdf',original_filename='source.pdf',file_size_bytes=1,page_count=1)
@@ -112,7 +112,7 @@ def test_legacy_migration_and_scoped_updates_never_change_ownership(tmp_path):
     assert repository.owners() == {'alice'}
 
 
-def test_startup_requires_explicit_legacy_owner_and_blocks_shared_downgrade(tmp_path,monkeypatch):
+def test_startup_requires_explicit_legacy_owner_and_blocks_shared_downgrade(tmp_path,monkeypatch,offline_scope):
     from app.core.identity import prepare_ownership
     from app.models.schemas import DocumentItem
     repository = DocumentRepository(tmp_path/'metadata.sqlite3')

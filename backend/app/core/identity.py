@@ -1,4 +1,5 @@
-"""Server-derived private-corpus identity. None is reserved for offline startup recovery."""
+"""Server-derived private-corpus identity. A missing scope is an error, never unrestricted access."""
+from contextlib import contextmanager
 from contextvars import ContextVar
 import hashlib
 import json
@@ -8,6 +9,49 @@ import time
 from app.core.config import settings
 
 owner_context = ContextVar('corpus_owner', default=None)
+
+
+class _SystemScope:
+    """All-corpus access for startup recovery and offline migration. Not a string, so no owner ID can equal it."""
+    def __repr__(self):
+        return '<system scope>'
+
+
+SYSTEM_SCOPE = _SystemScope()
+
+
+class MissingScopeError(RuntimeError):
+    def __init__(self):
+        super().__init__('Document access requires an owner or an explicit system scope.')
+
+
+def require_scope():
+    """Return the current owner ID or SYSTEM_SCOPE; unset or empty scopes fail closed."""
+    scope = owner_context.get()
+    if scope is SYSTEM_SCOPE or (isinstance(scope, str) and scope):
+        return scope
+    raise MissingScopeError()
+
+
+@contextmanager
+def _scope(value):
+    token = owner_context.set(value)
+    try:
+        yield
+    finally:
+        owner_context.reset(token)
+
+
+def system_scope():
+    """Never use while serving a request."""
+    return _scope(SYSTEM_SCOPE)
+
+
+def owner_scope(owner):
+    """Act as one owner outside HTTP requests, for example in offline evaluation."""
+    if not isinstance(owner, str) or not owner:
+        raise MissingScopeError()
+    return _scope(owner)
 
 
 def credentials(configuration=None):
@@ -53,6 +97,11 @@ def resolve_owner(supplied):
     return matched
 
 def prepare_ownership(repository):
+    with system_scope():
+        _prepare_ownership(repository)
+
+
+def _prepare_ownership(repository):
     records = credentials()
     owners = repository.owners()
     if records and 'legacy' in owners:

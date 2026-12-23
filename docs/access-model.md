@@ -32,3 +32,7 @@ The later [High-finding remediation](high-findings-remediation.md) implements pe
 credentials and durable private-corpus ownership. The collaboration/reader/editor/SSO design above
 is still a future migration specification, not a feature claim. Review the explicit legacy migration
 and backup instructions before enabling multiple identities.
+
+Document access without an owner fails closed. Startup recovery and offline ownership migration must
+request `system_scope()` explicitly; request handlers must never use it. Public health routes receive
+no document scope.
