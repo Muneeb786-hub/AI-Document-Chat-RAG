@@ -68,7 +68,10 @@ reports fail. [Trivy](https://trivy.dev/docs/latest/guide/references/configurati
 scans both built images; unreviewed High/Critical/Unknown language findings and OS findings with an available distribution fix block. Unpatched OS findings have their own `unpatched_os` report section, are counted prominently, and remain a customer-deployment review gate; lower severities also remain in the full report. No blanket `ignore-unfixed` scanner flag or severity-based Python exclusions are used.
 
 The first real scan found upstream advisories in Chroma 1.5.9 and orjson 3.13.0 with no listed fixed
-release. The [explicit exceptions](../security/advisory-exceptions.json) expire **25 December 2026**.
+release. The [explicit exceptions](../security/advisory-exceptions.json) expire **8 January 2027**.
+They were reassessed on 23 December 2026: PyPI still lists 1.5.9 and 3.13.0 as the latest releases, OSV
+lists no fixed release for the eight known vulnerabilities, and the embedded-only regression still passes.
+The gate rejects an exception on its expiry date, so 7 January 2027 is the last day it is accepted.
 They are restricted to this deployment's **embedded Rust-only** storage path. Chroma HTTP/RBAC
 server routes, HTTP clients, custom remote embedding functions and direct orjson serialization are
 unsupported. The vector client explicitly selects the Rust implementation and disables collection
