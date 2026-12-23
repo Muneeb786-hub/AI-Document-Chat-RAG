@@ -1,10 +1,11 @@
-"""Schema 3: accounts, workspaces and workspace-owned documents. Importing this never opens a database."""
+"""Schema 4: accounts, workspaces, workspace-owned documents and saved conversations. Importing this never opens a database."""
 import hashlib
 import re
 import unicodedata
 
 TOKEN_SCHEMA = 2
-ACCOUNT_SCHEMA = 3
+ACCOUNT_SCHEMA = 4
+FIRST_ACCOUNT_SCHEMA = 3  # Without saved conversations; `python -m operations.accounts upgrade` adds them.
 INVITATION_SECONDS = 72 * 3600
 
 ACCOUNT_TABLES = (
@@ -90,6 +91,37 @@ DOCUMENT_TABLES = (
         PRIMARY KEY(workspace_id,user_id,message_id,doc_id))""",
     'CREATE INDEX feedback_document ON feedback_sources(doc_id)',
     'CREATE INDEX feedback_expiry ON feedback(updated_at)',
+)
+
+# Private to one person in one workspace. Deleting a conversation deletes its turns.
+CONVERSATION_TABLES = (
+    """CREATE TABLE conversations (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        user_id TEXT NOT NULL REFERENCES users(id),
+        title TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL)""",
+    'CREATE INDEX conversations_person ON conversations(workspace_id,user_id,updated_at)',
+    # searched_for is the rewritten follow-up, when one was used. A NULL answer was erased with a document it quoted.
+    """CREATE TABLE conversation_turns (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        question TEXT NOT NULL,
+        searched_for TEXT,
+        answer TEXT,
+        sources TEXT NOT NULL,
+        selected_documents TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK(mode IN ('live','demo')),
+        created_at REAL NOT NULL,
+        UNIQUE(conversation_id,position),
+        CHECK(answer IS NOT NULL OR sources='[]'))""",
+    """CREATE TABLE turn_documents (
+        turn_id TEXT NOT NULL REFERENCES conversation_turns(id) ON DELETE CASCADE,
+        doc_id TEXT NOT NULL REFERENCES documents(id),
+        PRIMARY KEY(turn_id,doc_id))""",
+    'CREATE INDEX turn_documents_document ON turn_documents(doc_id)',
 )
 
 

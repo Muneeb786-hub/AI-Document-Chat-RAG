@@ -152,6 +152,18 @@ after 72 hours. Invite everyone else from **Members** in the application. No ema
 To roll back, restore the snapshot into empty storage and use `ACCESS_MODE=token`. Work done after the
 migration is not in that snapshot and would be lost.
 
+### Updating a workspace that already uses accounts
+
+If startup says that the workspace needs an update, stop the backend and take a snapshot as in step 4, then:
+
+```sh
+docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
+  python -m operations.accounts upgrade --vectors /app/data/chroma_db/demo --snapshot /private/before-upgrade
+```
+
+It adds tables and leaves existing records as they are. The previous release cannot open an updated
+workspace; to go back, restore the snapshot into empty storage.
+
 ### Helping people later
 
 These are safe while the application runs. `access-link` writes a new activation or password-reset link:
