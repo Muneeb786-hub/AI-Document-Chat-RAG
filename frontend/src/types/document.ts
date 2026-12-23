@@ -21,6 +21,7 @@ export interface DocumentItem {
   status: 'processing' | 'ready' | 'error' | 'deleting' | 'deleted';
   searchable?: boolean;
   can_retry?: boolean;
+  can_delete?: boolean;
   content_sha256?: string;
   index_id?: string;
   error_message?: string;

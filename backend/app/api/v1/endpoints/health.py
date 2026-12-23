@@ -20,6 +20,7 @@ async def health_check() -> Dict[str, Any]:
         "service": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "environment": settings.ENVIRONMENT,
+        "access_mode": settings.ACCESS_MODE,
     }
 
 

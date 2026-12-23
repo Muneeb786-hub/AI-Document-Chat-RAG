@@ -30,6 +30,7 @@ interface DocumentListProps {
   onDelete: (id: string) => Promise<void>;
   onRetry: (id: string) => Promise<void>;
   onCompareSelected?: () => void;
+  canWrite?: boolean;
 }
 
 export function DocumentList({
@@ -44,6 +45,7 @@ export function DocumentList({
   onDelete,
   onRetry,
   onCompareSelected,
+  canWrite = true,
 }: DocumentListProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -134,7 +136,7 @@ export function DocumentList({
             <FileText className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
             <p className="text-xs font-medium text-slate-400">No documents in corpus</p>
             <p className="text-[11px] text-slate-600 mt-0.5">
-              Upload a PDF or load the demo spec to begin RAG queries.
+              {canWrite ? 'Upload a PDF or load the demo spec to begin RAG queries.' : 'Ask an editor or admin to add documents.'}
             </p>
           </div>
         ) : (
@@ -207,19 +209,19 @@ export function DocumentList({
                       <Eye className="w-3.5 h-3.5" />
                     </button>
 
-                    {(doc.can_retry || doc.status === 'ready') && <button
+                    {canWrite && (doc.can_retry || doc.status === 'ready') && <button
                       onClick={() => onRetry(doc.id)}
                       className="p-1.5 rounded-lg text-amber-300 hover:bg-amber-500/10"
                       title={doc.status === 'ready' ? 'Rebuild Index' : 'Retry Ingestion'}
                     >{doc.status === 'ready' ? 'Rebuild' : 'Retry'}</button>}
-                    <button
+                    {doc.can_delete !== false && <button
                       disabled={doc.status === 'processing'}
                       onClick={() => onDelete(doc.id)}
                       className="p-1.5 rounded-lg border border-transparent hover:border-red-500/20 text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                       title={doc.status === "deleting" ? "Retry Deletion" : "Delete Document"}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
 

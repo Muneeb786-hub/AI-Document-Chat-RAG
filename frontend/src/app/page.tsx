@@ -14,6 +14,7 @@ import { Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
 import { exportChatAsMarkdown, exportChatAsJSON } from '@/lib/export';
 import { MAX_COMPARED_DOCUMENTS } from '@/lib/selection';
 import { ComparisonPanel } from '@/components/documents/ComparisonPanel';
+import type { Role } from '@/lib/api';
 import { ModalFrame } from '@/components/common/ModalFrame';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 
@@ -25,10 +26,13 @@ function subscribeNarrow(callback:()=>void) {
 function getNarrow() { return window.matchMedia('(max-width:1023px)').matches; }
 
 export default function Home() {
-  return <WorkspaceGate>{session => <Workspace demoMode={session.mode === 'demo'} />}</WorkspaceGate>;
+  return <WorkspaceGate>{session => <Workspace demoMode={session.mode === 'demo'} role={session.role} />}</WorkspaceGate>;
 }
 
-function Workspace({ demoMode }: { demoMode: boolean }) {
+function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
+  // Token modes have no roles. The server enforces roles; this only hides actions that would be refused.
+  const canWrite = role !== 'reader';
+  const signedIn = role !== undefined;
   const {
     documents,
     error,
@@ -119,6 +123,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
         onClearChat={clearChat}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        signedIn={signedIn}
       />
 
       {error && <div role="alert" className="px-4 py-3 bg-red-950 text-red-200 text-sm">{error}</div>}
@@ -136,7 +141,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
           activePreviewDoc={activePreviewDoc}
           uploadingFiles={uploadingFiles}
           onUpload={handleUpload}
-          onLoadSample={demoMode ? handleLoadSample : undefined}
+          onLoadSample={demoMode && canWrite ? handleLoadSample : undefined}
           onToggleSelect={toggleDocumentSelection}
           onSelectAll={selectAllDocuments}
           onClearAll={clearDocumentSelection}
@@ -149,6 +154,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
           onDelete={handleDelete}
           onRetry={handleRetry}
           onCompareSelected={handleCompareSelected}
+          canWrite={canWrite}
         />
 
         {/* Center Main: Interactive Chat Feed */}
@@ -204,7 +210,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
           setActivePreviewDoc(doc);
           setIsInspectorOpen(true);
         }}
-        onLoadSample={demoMode ? handleLoadSample : undefined}
+        onLoadSample={demoMode && canWrite ? handleLoadSample : undefined}
         onCompareSelected={handleCompareSelected}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onClearChat={clearChat}

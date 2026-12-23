@@ -3,9 +3,17 @@ import { Citation } from '@/types/chat';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 let workspaceToken = '';
+let accountsMode = false;
+let workspaceId = '';
+let sessionEnded: (() => void) | null = null;
 
 // Deliberately memory-only: never put workspace credentials in browser storage or URLs.
 export function setWorkspaceToken(token: string): void { workspaceToken = token; }
+
+/** Accounts mode: the browser holds an HttpOnly session cookie that this code cannot read. */
+export function enableAccounts(): void { accountsMode = true; workspaceToken = ''; }
+export function setActiveWorkspace(id: string): void { workspaceId = id; }
+export function onSessionEnded(callback: (() => void) | null): void { sessionEnded = callback; }
 
 export function requestReference(response: Response): string {
   const requestId = response.headers.get('X-Request-ID');
@@ -23,16 +31,27 @@ export async function responseError(response: Response): Promise<Error> {
 export async function workspaceFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (workspaceToken) headers.set('Authorization', `Bearer ${workspaceToken}`);
-  return fetch(`${API_BASE_URL}${path}`, { ...init, headers, cache: 'no-store' });
+  if (accountsMode) {
+    headers.set('X-Requested-With', 'document-chat');
+    if (workspaceId) headers.set('X-Workspace-ID', workspaceId);
+  }
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, cache: 'no-store', ...(accountsMode && { credentials: 'include' as const }) });
+  if (accountsMode && response.status === 401 && !/\/auth\/(sign-in|me)$/.test(path)) sessionEnded?.();
+  return response;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await workspaceFetch(path, init);
   if (!response.ok) throw await responseError(response);
   return response.json() as Promise<T>;
 }
 
-export interface WorkspaceSession { mode: 'live' | 'demo'; access: 'shared_workspace' | 'private_corpus'; owner_id?: string }
+export type Role = 'reader' | 'editor' | 'admin';
+export interface WorkspaceSession { mode: 'live' | 'demo'; access: 'shared_workspace' | 'private_corpus' | 'accounts'; owner_id?: string; role?: Role }
+/** Which kind of access this server uses. Throws when the server cannot be reached. */
+export async function fetchAccessMode(): Promise<'token' | 'accounts'> {
+  return (await request<{ access_mode?: string }>('/api/v1/health')).access_mode === 'accounts' ? 'accounts' : 'token';
+}
 export function fetchWorkspaceSession(): Promise<WorkspaceSession> { return request('/api/v1/session'); }
 
 export interface StructuredExtractionResult {
