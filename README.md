@@ -21,6 +21,7 @@ excerpts, not generated model answers. No customer documents or provider keys ar
 - Upload PDFs, retain source files and SQLite metadata, and index page-aware source spans in Chroma.
 - Recover interrupted ingestion/deletion, retry failed documents and explicitly rebuild older indexes.
 - Restrict retrieval to selected ready documents and recheck results against concurrent deletion.
+- Select up to 20 documents per question and up to 10 per comparison; the workspace explains these limits before a request is sent.
 - Rerank a bounded vector candidate pool using exact query coverage; retain original cosine scores.
 - Inspect exact page-relative Unicode offsets and highlighted snippets through stable source labels.
 - Stream live-provider answers with source-reference validation; surface outages and incomplete streams.
