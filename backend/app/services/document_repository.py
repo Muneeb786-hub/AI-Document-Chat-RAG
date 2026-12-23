@@ -9,7 +9,7 @@ import sqlite3
 from typing import Iterable
 
 from app.core.config import settings
-from app.core.identity import owner_context
+from app.core.identity import SYSTEM_SCOPE, require_scope
 from app.models.schemas import DocumentItem
 from app.core.exceptions import DocumentStorageException
 
@@ -81,19 +81,22 @@ class DocumentRepository:
         return DocumentRecord(document, row['index_name'], bool(row['cleanup_pending']))
 
     def create(self, document: DocumentItem, index_name: str, cleanup_pending: bool = True) -> None:
+        scope = require_scope()
+        # Only startup import of pre-ownership documents creates rows without a user.
+        owner = "legacy" if scope is SYSTEM_SCOPE else scope
         with self.connection() as db:
             db.execute(
                 "INSERT INTO documents (id,status,index_name,payload,cleanup_pending,updated_at,owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (document.id, document.status, index_name, document.model_dump_json(), int(cleanup_pending), datetime.now(timezone.utc).isoformat(), owner_context.get() or "legacy"),
+                (document.id, document.status, index_name, document.model_dump_json(), int(cleanup_pending), datetime.now(timezone.utc).isoformat(), owner),
             )
 
     @staticmethod
     def _scope():
-        owner = owner_context.get()
-        return (' AND owner_id=?', (owner,)) if owner is not None else ('', ())
+        scope = require_scope()
+        return ('', ()) if scope is SYSTEM_SCOPE else (' AND owner_id=?', (scope,))
 
     def assign_legacy(self, owner):
-        if owner_context.get() is not None:
+        if require_scope() is not SYSTEM_SCOPE:
             raise RuntimeError('Ownership migration is offline only')
         with self.connection() as db:
             db.execute("UPDATE documents SET owner_id=? WHERE owner_id='legacy'", (owner,))
@@ -101,6 +104,8 @@ class DocumentRepository:
             db.execute("UPDATE feedback_sources SET owner_id=? WHERE owner_id='legacy'", (owner,))
 
     def owners(self):
+        if require_scope() is not SYSTEM_SCOPE:
+            raise RuntimeError('Listing owners is offline only')
         with self.connection() as db:
             return {row[0] for row in db.execute('SELECT DISTINCT owner_id FROM documents')}
 

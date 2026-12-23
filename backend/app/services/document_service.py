@@ -11,6 +11,7 @@ from weakref import WeakValueDictionary
 from fastapi import HTTPException
 from app.core.config import settings
 from app.core.exceptions import DocumentProcessingException, DocumentStorageException, InvalidFileException
+from app.core.identity import system_scope
 from app.core.logging import logger
 from app.models.schemas import DocumentItem
 from app.services.chunking_service import chunking_service
@@ -259,6 +260,10 @@ class DocumentService:
     @measured('recovery')
     async def recover(self):
         """No provider calls: reconcile interrupted work before accepting requests."""
+        with system_scope():
+            await self._recover()
+
+    async def _recover(self):
         await self._import_p0_documents()
         for record in self.repository.list():
             doc_id = record.document.id

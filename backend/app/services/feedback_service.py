@@ -11,7 +11,7 @@ class FeedbackService:
     @staticmethod
     def owner():
         owner=owner_context.get()
-        if owner is None:
+        if not isinstance(owner,str) or not owner:
             raise HTTPException(403,'An authenticated corpus owner is required.')
         return owner
 

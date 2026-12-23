@@ -365,6 +365,7 @@ def test_documents_and_deletion_survive_real_process_restarts(tmp_path):
 import json, os, sys
 from fastapi.testclient import TestClient
 from app.main import app
+from app.core.identity import system_scope
 from app.services.document_service import document_service
 from app.services.vector_store import vector_store
 headers = {'Authorization': 'Bearer ' + os.environ['WORKSPACE_ACCESS_TOKEN']}
@@ -383,9 +384,10 @@ with TestClient(app) as client:
             client.delete('/api/v1/documents/' + sys.argv[2], headers=headers)
         raise AssertionError('Crash injection did not execute')
     elif action == 'state':
-        docs = document_service.documents()
-        doc_id = sys.argv[2] if len(sys.argv) > 2 else docs[0].id
-        record = document_service.repository.get(doc_id)
+        with system_scope():
+            docs = document_service.documents()
+            doc_id = sys.argv[2] if len(sys.argv) > 2 else docs[0].id
+            record = document_service.repository.get(doc_id)
         result = {'document': record.document.model_dump(mode='json'), 'vectors': vector_store.count_document_chunks(doc_id)}
     elif action == 'retry':
         response = client.post('/api/v1/documents/' + sys.argv[2] + '/retry', headers=headers)
@@ -407,7 +409,9 @@ with TestClient(app) as client:
     else:
         doc_id = sys.argv[2]
         assert client.delete('/api/v1/documents/' + doc_id, headers=headers).status_code == 200
-        result = {'status': document_service.repository.get(doc_id).document.status, 'vectors': vector_store.count_document_chunks(doc_id)}
+        with system_scope():
+            deleted = document_service.repository.get(doc_id)
+        result = {'status': deleted.document.status, 'vectors': vector_store.count_document_chunks(doc_id)}
 print('RESULT:' + json.dumps(result))
 '''
     def run(action, *args):

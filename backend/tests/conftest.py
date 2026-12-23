@@ -18,6 +18,22 @@ os.environ.update({
 import pytest
 
 @pytest.fixture(autouse=True)
+def shared_workspace_scope():
+    """Direct service calls act as the shared workspace; missing-scope tests clear this explicitly."""
+    from app.core.identity import owner_scope
+    with owner_scope('legacy'):
+        yield
+
+
+@pytest.fixture
+def offline_scope(shared_workspace_scope):
+    """Explicit all-corpus access, for tests that act as startup or an offline migration."""
+    from app.core.identity import system_scope
+    with system_scope():
+        yield
+
+
+@pytest.fixture(autouse=True)
 def reset_rate_limits():
     from app.core.rate_limiter import upload_rate_limiter, chat_rate_limiter
     upload_rate_limiter.reset()

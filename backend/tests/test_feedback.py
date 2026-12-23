@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from httpx import ASGITransport,AsyncClient
 from pydantic import SecretStr
 from app.core.config import settings
-from app.core.identity import owner_context
+from app.core.identity import owner_context, system_scope
 from app.main import app
 from app.models.schemas import DocumentItem
 from app.services.document_repository import DocumentRepository
@@ -99,7 +99,7 @@ def test_explicit_legacy_owner_migration_preserves_votes(tmp_path):
     message=str(uuid.uuid4()); context=owner_context.set('legacy')
     try: FeedbackService(repository).save(message,'a'*64,'up',[document.id])
     finally: owner_context.reset(context)
-    repository.assign_legacy('alice')
+    with system_scope(): repository.assign_legacy('alice')
     context=owner_context.set('alice')
     try:
         assert FeedbackService(repository).get(message)['document_ids']==[document.id]
