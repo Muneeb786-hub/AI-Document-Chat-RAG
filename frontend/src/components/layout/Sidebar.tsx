@@ -28,6 +28,7 @@ interface SidebarProps {
   onDelete: (id: string) => Promise<void>;
   onRetry: (id: string) => Promise<void>;
   onCompareSelected?: () => void;
+  canWrite?: boolean;
 }
 
 export function Sidebar({
@@ -47,6 +48,7 @@ export function Sidebar({
   onDelete,
   onRetry,
   onCompareSelected,
+  canWrite = true,
 }: SidebarProps) {
   if (!isOpen) {
     return (
@@ -88,7 +90,7 @@ export function Sidebar({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-            Document Ingestion
+            {canWrite ? 'Document Ingestion' : 'Documents'}
           </h2>
           <button
             onClick={onToggleOpen}
@@ -99,11 +101,11 @@ export function Sidebar({
           </button>
         </div>
 
-        <DocumentUpload
+        {canWrite && <DocumentUpload
           onUpload={onUpload}
           onLoadSample={onLoadSample}
           uploadingFiles={uploadingFiles}
-        />
+        />}
       </div>
 
       {/* Document Library / Corpus */}
@@ -120,6 +122,7 @@ export function Sidebar({
           onDelete={onDelete}
           onRetry={onRetry}
           onCompareSelected={onCompareSelected}
+          canWrite={canWrite}
         />
       </div>
 

@@ -31,6 +31,7 @@ interface HeaderProps {
   onClearChat: () => void;
   onOpenCommandPalette?: () => void;
   onOpenSettings?: () => void;
+  signedIn?: boolean;
 }
 
 const THEMES = [
@@ -54,6 +55,7 @@ export function Header({
   onClearChat,
   onOpenCommandPalette,
   onOpenSettings,
+  signedIn = false,
 }: HeaderProps) {
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -147,10 +149,10 @@ export function Header({
         {/* Security Guardrail Pill */}
         <div
           className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-800/50 text-xs text-emerald-400 shadow-sm"
-          title="Workspace requests require an access token"
+          title={signedIn ? 'Every request checks your membership and role' : 'Workspace requests require an access token'}
         >
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="font-medium">Token Protected</span>
+          <span className="font-medium">{signedIn ? 'Signed In' : 'Token Protected'}</span>
         </div>
 
         {/* Model Spec */}

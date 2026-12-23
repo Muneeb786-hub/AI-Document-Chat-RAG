@@ -1,8 +1,30 @@
 'use client';
-import { FormEvent, ReactNode, useState } from 'react';
-import { fetchWorkspaceSession, setWorkspaceToken, WorkspaceSession } from '@/lib/api';
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
+import { enableAccounts, fetchAccessMode, fetchWorkspaceSession, setWorkspaceToken, WorkspaceSession } from '@/lib/api';
+import { AccountGate } from '@/components/accounts/AccountGate';
+import { Card, ErrorText, quietButtonClass } from '@/components/accounts/forms';
+import { ModeBar } from './ModeBar';
 
+/** The server decides between accounts and access tokens. */
 export function WorkspaceGate({ children }: { children: (session: WorkspaceSession) => ReactNode }) {
+  const [mode, setMode] = useState<'token' | 'accounts' | 'unreachable' | null>(null);
+  const check = useCallback(() => {
+    fetchAccessMode().then(found => { if (found === 'accounts') enableAccounts(); setMode(found); }, () => setMode('unreachable'));
+  }, []);
+  useEffect(() => { check(); }, [check]);
+  if (mode === 'accounts') return <AccountGate>{children}</AccountGate>;
+  if (mode === 'token') return <TokenGate>{children}</TokenGate>;
+  return (
+    <Card title="Document workspace">
+      {mode === null ? <p role="status" className="text-sm text-slate-400">Connecting…</p> : <>
+        <ErrorText>The server could not be reached.</ErrorText>
+        <button onClick={() => { setMode(null); check(); }} className={quietButtonClass}>Try again</button>
+      </>}
+    </Card>
+  );
+}
+
+function TokenGate({ children }: { children: (session: WorkspaceSession) => ReactNode }) {
   const [session, setSession] = useState<WorkspaceSession | null>(null);
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -32,11 +54,10 @@ export function WorkspaceGate({ children }: { children: (session: WorkspaceSessi
   );
   return (
     <div className="h-screen flex flex-col">
-      <div className={`shrink-0 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${session.mode === 'demo' ? 'bg-amber-950 text-amber-200' : 'bg-slate-900 text-slate-300'}`}>
-        <span>{session.mode === 'demo' ? 'DEMO MODE · Isolated demo storage · Lexical retrieval and excerpts only · No AI generation' : 'LIVE MODE · Verified source quotations · Review original context'}</span>
+      <ModeBar mode={session.mode}>
         <span>{session.access === 'private_corpus' ? 'Private corpus' : 'Legacy shared corpus'}</span>
         <button onClick={disconnect} className="underline shrink-0">Disconnect</button>
-      </div>
+      </ModeBar>
       <div className="min-h-0 flex-1">{children(session)}</div>
     </div>
   );

@@ -1,0 +1,123 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+// Needs a disposable accounts-mode server whose first admin was just created.
+const linksFile = process.env.ACCOUNTS_LINKS_FILE;
+if (!linksFile) throw new Error('Set ACCOUNTS_LINKS_FILE to the links file of a disposable accounts workspace');
+const password = 'synthetic orchard lantern 42';
+const replacement = 'different synthetic harbour 77';
+const admin = 'admin@example.test';
+test.describe.configure({ mode: 'serial' });
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+async function choosePassword(page: Page, value: string, submit: string) {
+  await page.getByLabel('New password', { exact: true }).fill(value);
+  await page.getByLabel('Repeat new password', { exact: true }).fill(value);
+  await button(page, submit).click();
+}
+async function signIn(page: Page, email: string, value = password) {
+  await page.goto('/');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(value);
+  await button(page, 'Sign in').click();
+}
+async function invite(page: Page, email: string, role: string) {
+  await button(page, 'Members').click();
+  const dialog = page.getByRole('dialog', { name: 'Workspace members' });
+  await dialog.getByLabel('Email', { exact: true }).fill(email);
+  await dialog.getByLabel('Role', { exact: true }).selectOption(role);
+  await button(page, 'Create link').click();
+  const link = await dialog.getByLabel('Invitation link').inputValue();
+  await button(page, 'Close').click();
+  return link;
+}
+const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+test('activate the first admin, sign in, and stay signed in after a reload', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'The activation link works once');
+  const link = readFileSync(linksFile, 'utf8').trim().split('\t')[1];
+  await page.goto(new URL(link).pathname + new URL(link).hash);
+  await choosePassword(page, 'too short', 'Save password');
+  await expect(page.getByRole('alert').filter({ hasText: 'at least 15' })).toBeVisible();
+  await choosePassword(page, password, 'Save password');
+  await expect(page.getByRole('status')).toContainText('You can now sign in');
+  expect(page.url()).not.toContain('token');
+  await page.getByRole('link', { name: 'Go to sign in' }).click();
+  await page.getByLabel('Email', { exact: true }).fill(admin);
+  await page.getByLabel('Password', { exact: true }).fill('wrong password here');
+  await button(page, 'Sign in').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'incorrect' })).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await button(page, 'Sign in').click();
+  await expect(button(page, 'Members')).toBeVisible();
+  await page.reload();
+  await expect(button(page, 'Members')).toBeVisible();
+  expect(await page.evaluate(() => document.cookie + JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('session=');
+});
+
+test('invite a reader, who can ask but not change documents, then remove them', async ({ page, browser }, info) => {
+  const email = `reader-${info.project.name}@example.test`;
+  await signIn(page, admin);
+  await button(page, 'Load Sample Document').click();
+  const link = await invite(page, email, 'reader');
+  expect(await fitsWidth(page)).toBe(true);
+
+  const context = await browser.newContext({ viewport: page.viewportSize(), baseURL: 'http://localhost:3002' });
+  const reader = await context.newPage();
+  await reader.goto(link);
+  await expect(reader.getByRole('heading', { name: /^Join / })).toBeVisible();
+  await reader.getByLabel('Your name').fill('Synthetic Reader');
+  await choosePassword(reader, password, 'Create account and join');
+  await expect(button(reader, 'Account')).toBeVisible();
+  await expect(button(reader, 'Members')).toHaveCount(0);
+  expect(await fitsWidth(reader)).toBe(true);
+  await button(reader, 'Expand Document Sidebar (Cmd+B)').click();
+  await expect(reader.getByText('demo_transformer_excerpt.pdf', { exact: true }).first()).toBeVisible();
+  for (const name of ['Upload PDF', 'Delete Document', 'Rebuild Index']) await expect(button(reader, name)).toHaveCount(0);
+  await reader.getByTitle('Include in RAG query').first().click();
+  await button(reader, 'Collapse Sidebar (Cmd+B)').click();
+  await reader.getByRole('textbox').fill('What does multi-head attention project?');
+  await reader.getByRole('textbox').press('Enter');
+  await expect(reader.getByRole('button', { name: /^S1 demo_transformer_excerpt/ })).toBeVisible();
+  // The same link cannot be used again.
+  const second = await context.newPage();
+  await second.goto(link);
+  await expect(second.getByRole('alert').filter({ hasText: 'already used' })).toBeVisible();
+
+  await button(page, 'Members').click();
+  await button(page, `Remove ${email}`).click();
+  await button(page, 'Yes, remove').click();
+  await expect(page.getByText(email)).toHaveCount(0);
+  await reader.reload();
+  await expect(reader.getByRole('heading', { name: 'No workspace yet' })).toBeVisible();
+  await button(reader, 'Sign out').click();
+  await expect(reader.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await context.close();
+});
+
+test('the last admin is protected, and changing a password ends other sessions', async ({ page, browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Changes the shared admin password');
+  const context = await browser.newContext({ baseURL: 'http://localhost:3002' });
+  const elsewhere = await context.newPage();
+  await signIn(elsewhere, admin);
+  await expect(button(elsewhere, 'Members')).toBeVisible();
+  await signIn(page, admin);
+  await button(page, 'Members').click();
+  const dialog = page.getByRole('dialog', { name: 'Workspace members' });
+  await dialog.getByLabel(`Role of ${admin}`).selectOption('reader');
+  await expect(dialog.getByRole('alert')).toContainText('at least one active admin');
+  await dialog.getByLabel('Workspace name').fill('Research team');
+  await button(page, 'Rename').click();
+  await expect(page.getByRole('option', { name: 'Research team' })).toHaveCount(1);
+
+  for (const [from, to] of [[password, replacement], [replacement, password]]) {
+    await button(page, 'Account').click();
+    await page.getByLabel('Current password').fill(from);
+    await choosePassword(page, to, 'Change password');
+    await expect(page.getByRole('status').filter({ hasText: 'Password changed.' })).toBeVisible();
+    await button(page, 'Close').click();
+  }
+  await button(elsewhere, 'Load Sample Document').click();
+  await expect(elsewhere.getByRole('status').filter({ hasText: 'Your session ended' })).toBeVisible();
+  await context.close();
+});
