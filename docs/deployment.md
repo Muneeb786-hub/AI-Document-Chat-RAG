@@ -84,6 +84,34 @@ application environment files, and invokes no providers. For named Docker volume
 container with both volumes and a writable private backup directory mounted; the same module is
 included in the backend image. Do not change ownership of an existing volume without a backup.
 
+Restoring a workspace that uses accounts also ends every session, removes unused invitation, activation
+and reset links, and prints the member list. Review that list before starting the backend: an old backup
+can bring back people who were removed after it was taken. Snapshots of such a workspace contain email
+addresses and password hashes, so protect them like the documents themselves.
+
+## Accounts migration (preview only)
+
+Accounts are being added in stages and cannot be switched on yet. `migrate` and `create-admin` refuse to
+run from the command line in this release, because no released mode can open a migrated workspace.
+
+`preview` is available now. Stop the backend, then write a JSON file that maps every current owner ID to an
+email address, readable only by you (`chmod 600`). Shared-token documents belong to the owner `legacy`.
+
+```json
+{"legacy": "owner@example.com"}
+```
+
+```sh
+python -m operations.accounts preview --vectors /path/to/vectors/demo --mapping /private/mapping.json
+```
+
+It lists the accounts, workspaces and record counts that a migration would create, and changes no records.
+It refuses a mapping that misses an owner or gives two owners the same address.
+
+The migration itself requires a matching snapshot, runs in one transaction under the workspace lock, and
+compares every record before committing. To roll back, restore the snapshot into empty storage and run the
+previous release. Work done after a migration is not in that snapshot and would be lost.
+
 ## P2 status and no-cost boundary
 
 The repository now has build/test gates, dependency constraints, digest-pinned containers, runtime

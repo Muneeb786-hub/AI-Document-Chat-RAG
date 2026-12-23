@@ -36,3 +36,10 @@ and backup instructions before enabling multiple identities.
 Document access without an owner fails closed. Startup recovery and offline ownership migration must
 request `system_scope()` explicitly; request handlers must never use it. Public health routes receive
 no document scope.
+
+## Accounts groundwork (not enabled)
+
+Schema 3 adds users, workspaces, memberships, sessions, one-time links and audit events, and moves each
+document from an owner to a workspace. The application still runs only in the two token modes above and
+refuses to open a schema 3 workspace. `python -m operations.accounts preview` shows what a migration would
+create; see [Deployment](deployment.md#accounts-migration-preview-only).

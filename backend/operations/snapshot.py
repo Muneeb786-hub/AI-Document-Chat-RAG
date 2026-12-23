@@ -93,11 +93,20 @@ def restore(snapshot, vectors, uploads, expected_release=None, allowed_signers=N
     if any(path.exists() and any(path.iterdir()) for path in (vectors, uploads)):
         raise ValueError('Restore requires empty destinations; existing workspaces are never overwritten')
     # Keep the backend stopped until BOTH copies finish. On interruption use fresh empty destinations.
-    with WorkspaceLock(vectors):
-        shutil.copytree(snapshot / 'vectors', vectors, dirs_exist_ok=True)
+    from operations.accounts import DATABASE, clear_restored_access, copy_database
+    top_level = str(snapshot / 'vectors')
+    def metadata(directory, names):
+        return [name for name in names if directory == top_level and name in {DATABASE, DATABASE + '-wal', DATABASE + '-shm'}]
+    with WorkspaceLock(vectors), tempfile.TemporaryDirectory() as temporary:
+        # Old sessions and links are cleared before the metadata reaches its destination, and it is placed last.
+        copy_database(snapshot / 'vectors', temporary)
+        members = clear_restored_access(temporary) if (Path(temporary) / DATABASE).exists() else None
+        shutil.copytree(snapshot / 'vectors', vectors, dirs_exist_ok=True, ignore=metadata)
         shutil.copytree(snapshot / 'uploads', uploads, dirs_exist_ok=True)
+        copy_database(temporary, vectors)
         secure_tree(vectors)
         secure_tree(uploads)
+    return members
 
 
 def main():
@@ -126,8 +135,12 @@ def main():
     else:
         if args.signing_key:
             parser.error('Signing keys are backup-only')
-        restore(args.snapshot, args.vectors, args.uploads, expected_release=release,allowed_signers=args.allowed_signers,
-                signer_identity=args.signer_identity,require_signature=not args.allow_unsigned)
+        members = restore(args.snapshot, args.vectors, args.uploads, expected_release=release,allowed_signers=args.allowed_signers,
+                          signer_identity=args.signer_identity,require_signature=not args.allow_unsigned)
+        if members is not None:
+            print('All sessions and unused links were cleared. Review who has access before starting the backend:')
+            for member in members:
+                print(f"{member['workspace']}: {member['email']} ({member['role']}, {member['status']})")
     print(args.operation + ' completed')
 
 
