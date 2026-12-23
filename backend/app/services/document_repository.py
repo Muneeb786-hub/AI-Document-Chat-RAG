@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 from typing import Iterable
 
+from app.core.account_schema import ACCOUNT_SCHEMA, TOKEN_SCHEMA
 from app.core.config import settings
 from app.core.identity import SYSTEM_SCOPE, require_scope
 from app.models.schemas import DocumentItem
@@ -28,7 +29,9 @@ class DocumentRepository:
         private_directory(self.database_path.parent)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2):
+            if version == ACCOUNT_SCHEMA:
+                raise RuntimeError("This workspace uses accounts; shared and personal tokens cannot open it.")
+            if version not in (0, 1, TOKEN_SCHEMA):
                 raise RuntimeError("Unsupported document metadata schema version.")
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("""
@@ -46,7 +49,7 @@ class DocumentRepository:
             if 'owner_id' not in columns:
                 db.execute("ALTER TABLE documents ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'")
             db.execute('CREATE INDEX IF NOT EXISTS documents_owner ON documents(owner_id,status,index_name)')
-            db.execute("PRAGMA user_version=2")
+            db.execute(f"PRAGMA user_version={TOKEN_SCHEMA}")
             db.execute("""CREATE TABLE IF NOT EXISTS feedback (
                 owner_id TEXT NOT NULL, message_id TEXT NOT NULL, answer_sha256 TEXT NOT NULL,
                 rating TEXT NOT NULL CHECK(rating IN ('up','down')), updated_at REAL NOT NULL,
