@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends
-from app.api.v1.endpoints import health, documents, chat, feedback
+from app.api.v1.endpoints import auth, health, documents, chat, feedback
 from app.core.auth import require_workspace_access
 from app.core.config import settings
 
 api_router = APIRouter()
 api_router.include_router(health.router, tags=["System Health"])
+api_router.include_router(auth.router, prefix="/auth", tags=["Accounts"])
 protected_router = APIRouter(dependencies=[Depends(require_workspace_access)])
 
 @protected_router.get("/session", tags=["Workspace"])

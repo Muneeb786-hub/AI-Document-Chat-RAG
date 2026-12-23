@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     BACKEND_PORT: int = 8000
 
     APP_MODE: Literal["live", "demo"] = "live"
+    ACCESS_MODE: Literal["token", "accounts"] = "token"
+    SECURE_COOKIES: bool = True
     USER_CREDENTIALS: SecretStr = SecretStr("")
     LEGACY_OWNER_ID: str = ""
     WORKSPACE_ACCESS_TOKEN: SecretStr = SecretStr("")
@@ -59,10 +61,15 @@ class Settings(BaseSettings):
         return self
 
     def validate_runtime(self) -> None:
+        if self.ACCESS_MODE == "accounts":
+            from app.core.account_schema import ACCOUNTS_AVAILABLE
+            if not ACCOUNTS_AVAILABLE:
+                raise RuntimeError("Accounts mode is not available in this release. Use ACCESS_MODE=token.")
+            self._validate_origins()
         token = self.WORKSPACE_ACCESS_TOKEN.get_secret_value()
         from app.core.identity import credentials
         users = credentials(self)
-        if not users and (len(token) < 32 or token == "replace_with_a_random_token_of_at_least_32_characters"):
+        if self.ACCESS_MODE == "token" and not users and (len(token) < 32 or token == "replace_with_a_random_token_of_at_least_32_characters"):
             raise RuntimeError("Set WORKSPACE_ACCESS_TOKEN to a random token of at least 32 characters.")
         if self.APP_MODE == "live" and (not self.OPENAI_API_KEY.strip() or self.OPENAI_API_KEY == "your_openai_api_key_here"):
             raise RuntimeError("Live mode requires OPENAI_API_KEY. Set APP_MODE=demo explicitly for offline excerpt retrieval.")
@@ -71,6 +78,17 @@ class Settings(BaseSettings):
 
         if self.APP_MODE == "live" and not self.ALLOW_EXTERNAL_AI:
             raise RuntimeError("Live mode requires explicit ALLOW_EXTERNAL_AI=true approval of the outbound data policy.")
+
+    def _validate_origins(self) -> None:
+        """Session cookies need HTTPS, except when everything runs on this computer."""
+        from urllib.parse import urlsplit
+        for origin in self.BACKEND_CORS_ORIGINS:
+            parts = urlsplit(origin)
+            local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+            if parts.scheme != "https" and not (parts.scheme == "http" and local):
+                raise RuntimeError("Accounts mode requires https origins in BACKEND_CORS_ORIGINS.")
+            if not self.SECURE_COOKIES and not local:
+                raise RuntimeError("SECURE_COOKIES=false is only for local development.")
 
     # AI Provider Settings
     OPENAI_API_KEY: str = Field(default="", description="OpenAI API Key")

@@ -5,6 +5,8 @@ import unicodedata
 
 TOKEN_SCHEMA = 2
 ACCOUNT_SCHEMA = 3
+# Accounts stay off until workspaces, roles and the interface are complete.
+ACCOUNTS_AVAILABLE = False
 
 ACCOUNT_TABLES = (
     """CREATE TABLE users (
