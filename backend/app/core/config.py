@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     PDF_MEMORY_MB: int = Field(default=512, ge=128, le=2048)
     ALLOW_EXTERNAL_AI: bool = False
     FOLLOW_UP_QUESTIONS: bool = False
+    # Both are needed before any paid call: the switch, and a ceiling above zero for the whole server.
+    PAID_AI_ENABLED: bool = False
+    MONTHLY_AI_BUDGET_USD: float = Field(default=0, ge=0, le=1000, allow_inf_nan=False)
     MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
     MAX_EXTRACTED_CHARACTERS: int = Field(default=2_000_000, ge=1000)
 
@@ -76,6 +79,11 @@ class Settings(BaseSettings):
 
         if self.APP_MODE == "live" and not self.ALLOW_EXTERNAL_AI:
             raise RuntimeError("Live mode requires explicit ALLOW_EXTERNAL_AI=true approval of the outbound data policy.")
+        if self.APP_MODE == "live" and self.PAID_AI_ENABLED:
+            from app.core.spending import MODELS
+            for name in (self.OPENAI_MODEL, self.EMBEDDING_MODEL):
+                if name not in MODELS:
+                    raise RuntimeError(f"The price of {name} is unknown, so MONTHLY_AI_BUDGET_USD cannot be enforced. Add it to app/core/spending.py.")
 
     def _validate_origins(self) -> None:
         """Session cookies need HTTPS, except when everything runs on this computer."""
@@ -90,7 +98,7 @@ class Settings(BaseSettings):
 
     # AI Provider Settings
     OPENAI_API_KEY: str = Field(default="", description="OpenAI API Key")
-    OPENAI_MODEL: str = Field(default="gpt-4o-mini", description="LLM model identifier")
+    OPENAI_MODEL: str = Field(default="gpt-6-luna", description="LLM model identifier")
     OPENAI_TEMPERATURE: float = Field(default=0.2, ge=0.0, le=1.0)
 
     # Embedding Settings
