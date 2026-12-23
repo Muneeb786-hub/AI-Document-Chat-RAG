@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { DocumentItem } from '@/types/document';
 import { fetchDocuments, uploadPdf, deleteDocumentApi, loadSampleDocumentApi, retryDocumentApi } from '@/lib/api';
+import { EMPTY_SELECTION, pruneSelection, removeFromSelection, selectAdded, selectAll, toggleSelection } from '@/lib/selection';
 
 export function useDocuments() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
-  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [activePreviewDoc, setActivePreviewDoc] = useState<DocumentItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [uploadingFiles, setUploadingFiles] = useState<{ filename: string; progress: number }[]>([]);
@@ -20,7 +21,7 @@ export function useDocuments() {
       const docs = await fetchDocuments();
       if (startedAt !== revision.current) return;
       setDocuments(docs);
-      setSelectedDocIds(ids => ids.filter(id => docs.some(doc => doc.id === id && doc.searchable !== false)));
+      setSelection(current => pruneSelection(current, docs));
       setActivePreviewDoc(current => docs.find(doc => doc.id === current?.id) || null);
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to load documents.'); }
     finally { setIsLoading(false); }
@@ -45,7 +46,7 @@ export function useDocuments() {
   const addDocument = (doc: DocumentItem) => {
     revision.current += 1;
     setDocuments(prev => [doc, ...prev.filter(item => item.id !== doc.id)]);
-    setSelectedDocIds(prev => [...new Set([...prev, doc.id])]);
+    setSelection(current => selectAdded(current, doc));
     setActivePreviewDoc(doc);
   };
   const handleUpload = async (file: File) => {
@@ -75,7 +76,7 @@ export function useDocuments() {
       await deleteDocumentApi(id);
       revision.current += 1;
       setDocuments(prev => prev.filter(doc => doc.id !== id));
-      setSelectedDocIds(prev => prev.filter(item => item !== id));
+      setSelection(current => removeFromSelection(current, id));
       setActivePreviewDoc(prev => prev?.id === id ? null : prev);
     } catch (err) { await refreshDocuments(); setError(err instanceof Error ? err.message : 'Deletion failed.'); }
     finally { pendingOperations.current.delete(id); }
@@ -90,13 +91,13 @@ export function useDocuments() {
     finally { pendingOperations.current.delete(id); }
   };
   return {
-    documents, selectedDocIds, activePreviewDoc, isLoading, uploadingFiles, error, setActivePreviewDoc,
+    documents, selectedDocIds: selection.ids, selectionNotice: selection.notice, activePreviewDoc, isLoading, uploadingFiles, error, setActivePreviewDoc,
     toggleDocumentSelection: (id: string) => {
       if (documents.find(doc => doc.id === id)?.searchable === false) return;
-      setSelectedDocIds(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
+      setSelection(current => toggleSelection(current, id));
     },
-    selectAllDocuments: () => setSelectedDocIds(documents.filter(doc => doc.searchable !== false).map(doc => doc.id)),
-    clearDocumentSelection: () => setSelectedDocIds([]),
+    selectAllDocuments: () => setSelection(current => selectAll(current, documents)),
+    clearDocumentSelection: () => setSelection(EMPTY_SELECTION),
     handleUpload, handleLoadSample, handleDelete, handleRetry, refreshDocuments,
   };
 }

@@ -155,3 +155,37 @@ test('same-named documents stay separate in the evidence comparison table', asyn
     await expect(page.getByRole('button',{name:'Compare Selected (2)',exact:true})).toBeFocused();
   } finally { for (const id of ids) expect((await request.delete(`${api}/documents/${id}`,{headers})).ok()).toBeTruthy(); }
 });
+
+test('selection limits are explained and never produce an oversized request', async ({page})=>{
+  // The library listing is synthetic so this flow does not depend on upload quotas; the session is real.
+  const cors={'Access-Control-Allow-Origin':'http://localhost:3002','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET,POST,OPTIONS'};
+  const documents=Array.from({length:22},(_,i)=>({id:`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`,filename:`limit-${i}.pdf`,original_filename:`limit-${i}.pdf`,
+    file_size_bytes:1000,page_count:1,chunk_count:1,created_at:new Date().toISOString(),status:'ready',searchable:true,can_retry:false}));
+  await page.route('**/api/v1/documents',route=>route.fulfill({status:200,contentType:'application/json',headers:cors,body:JSON.stringify({total:documents.length,documents})}));
+  const sent:string[][]=[];
+  await page.route('**/api/v1/chat/stream',route=>{
+    if (route.request().method()==='POST') sent.push(route.request().postDataJSON().document_ids);
+    return route.fulfill({status:200,contentType:'text/event-stream',headers:cors,body:'data: {"token":"Synthetic answer"}\n\ndata: [DONE]\n\n'});
+  });
+  await page.goto('/'); await page.getByLabel('Workspace access token',{exact:true}).fill(token!);
+  await page.getByRole('button',{name:'Open workspace',exact:true}).click();
+  await page.getByRole('button',{name:'Expand Document Sidebar (Cmd+B)',exact:true}).click();
+  await page.getByRole('button',{name:'Select All',exact:true}).click();
+  await expect(page.getByText('20 of 20 selected',{exact:true})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'Selected 20 of 22 searchable documents.'})).toBeVisible();
+  const compare=page.getByRole('button',{name:/^Compare Selected/});
+  await expect(compare).toBeDisabled();
+  await expect(page.getByText('Compare supports up to 10 documents. Deselect 10 to compare.',{exact:true})).toBeVisible();
+  await page.getByText('limit-21.pdf',{exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'You can select up to 20 documents.'})).toBeVisible();
+  await expect(page.getByText('20 of 20 selected',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Collapse Sidebar (Cmd+B)',exact:true}).click();
+  const input=page.getByRole('textbox');
+  await input.fill('Synthetic question'); await input.press('Enter');
+  await expect(page.getByText('Synthetic answer',{exact:true})).toBeVisible();
+  expect(sent).toHaveLength(1); expect(new Set(sent[0]).size).toBe(20);
+  await page.getByRole('button',{name:'Expand Document Sidebar (Cmd+B)',exact:true}).click();
+  for (let i=10;i<20;i++) await page.getByText(`limit-${i}.pdf`,{exact:true}).click();
+  await expect(page.getByText('10 of 20 selected',{exact:true})).toBeVisible();
+  await expect(compare).toBeEnabled();
+});

@@ -12,6 +12,7 @@ import { useDocuments } from '@/hooks/useDocuments';
 import { useChatStream } from '@/hooks/useChatStream';
 import { Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
 import { exportChatAsMarkdown, exportChatAsJSON } from '@/lib/export';
+import { MAX_COMPARED_DOCUMENTS } from '@/lib/selection';
 import { ComparisonPanel } from '@/components/documents/ComparisonPanel';
 import { ModalFrame } from '@/components/common/ModalFrame';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
@@ -32,6 +33,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     documents,
     error,
     selectedDocIds,
+    selectionNotice,
     activePreviewDoc,
     uploadingFiles,
     setActivePreviewDoc,
@@ -102,7 +104,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
 
   // Cross-document comparative query trigger
   const handleCompareSelected = () => {
-    if (selectedDocIds.length < 2) return;
+    if (selectedDocIds.length < 2 || selectedDocIds.length > MAX_COMPARED_DOCUMENTS) return;
     setComparisonIds([...selectedDocIds]);
   };
 
@@ -120,6 +122,8 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
       />
 
       {error && <div role="alert" className="px-4 py-3 bg-red-950 text-red-200 text-sm">{error}</div>}
+      {/* The open sidebar shows this notice beside the list instead. */}
+      {selectionNotice && !isSidebarOpen && <div role="status" className="px-4 py-3 bg-amber-950 text-amber-200 text-sm">{selectionNotice}</div>}
       {/* Main 3-Pane Split Workspace */}
       <div className="flex-1 flex overflow-hidden relative">
         {/* Left Sidebar: Document Management with Collapse Support */}
@@ -128,6 +132,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
           onToggleOpen={() => setIsSidebarOpen((prev) => !prev)}
           documents={documents}
           selectedDocIds={selectedDocIds}
+          selectionNotice={selectionNotice}
           activePreviewDoc={activePreviewDoc}
           uploadingFiles={uploadingFiles}
           onUpload={handleUpload}

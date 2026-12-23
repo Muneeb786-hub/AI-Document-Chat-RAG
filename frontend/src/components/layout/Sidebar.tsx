@@ -16,6 +16,7 @@ interface SidebarProps {
   onToggleOpen: () => void;
   documents: DocumentItem[];
   selectedDocIds: string[];
+  selectionNotice: string | null;
   activePreviewDoc: DocumentItem | null;
   uploadingFiles: { filename: string; progress: number }[];
   onUpload: (file: File) => Promise<void>;
@@ -34,6 +35,7 @@ export function Sidebar({
   onToggleOpen,
   documents,
   selectedDocIds,
+  selectionNotice,
   activePreviewDoc,
   uploadingFiles,
   onUpload,
@@ -109,6 +111,7 @@ export function Sidebar({
         <DocumentList
           documents={documents}
           selectedDocIds={selectedDocIds}
+          selectionNotice={selectionNotice}
           activePreviewDoc={activePreviewDoc}
           onToggleSelect={onToggleSelect}
           onSelectAll={onSelectAll}

@@ -15,11 +15,13 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { DocumentItem } from '@/types/document';
+import { MAX_COMPARED_DOCUMENTS, MAX_SELECTED_DOCUMENTS } from '@/lib/selection';
 import { formatBytes, formatTimeAgo } from '@/lib/utils';
 
 interface DocumentListProps {
   documents: DocumentItem[];
   selectedDocIds: string[];
+  selectionNotice: string | null;
   activePreviewDoc: DocumentItem | null;
   onToggleSelect: (id: string) => void;
   onSelectAll: () => void;
@@ -33,6 +35,7 @@ interface DocumentListProps {
 export function DocumentList({
   documents,
   selectedDocIds,
+  selectionNotice,
   activePreviewDoc,
   onToggleSelect,
   onSelectAll,
@@ -43,6 +46,9 @@ export function DocumentList({
   onCompareSelected,
 }: DocumentListProps) {
   const [searchQuery, setSearchQuery] = useState('');
+
+  const selectionFull = selectedDocIds.length >= MAX_SELECTED_DOCUMENTS;
+  const tooManyToCompare = selectedDocIds.length > MAX_COMPARED_DOCUMENTS;
 
   const filteredDocs = documents.filter((doc) =>
     (doc.original_filename || doc.filename).toLowerCase().includes(searchQuery.toLowerCase())
@@ -78,12 +84,20 @@ export function DocumentList({
         )}
       </div>
 
+      {documents.length > 0 && (
+        <p className="text-[11px] text-slate-400">{selectedDocIds.length} of {MAX_SELECTED_DOCUMENTS} selected</p>
+      )}
+      {/* Kept mounted so screen readers announce changes. */}
+      <p role="status" className={selectionNotice ? 'text-xs text-amber-200' : 'sr-only'}>{selectionNotice}</p>
+
       {/* Multi-Document Compare Action Banner */}
       {selectedDocIds.length >= 2 && onCompareSelected && (
         <button
           type="button"
           onClick={onCompareSelected}
-          className="w-full flex items-center justify-between px-3 py-2 bg-gradient-to-r from-cyan-950/50 via-indigo-950/50 to-slate-900/80 hover:from-cyan-900/70 hover:to-indigo-900/70 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-300 hover:text-white transition-all shadow-sm group"
+          disabled={tooManyToCompare}
+          aria-describedby={tooManyToCompare ? 'compare-limit' : undefined}
+          className="disabled:opacity-50 disabled:pointer-events-none w-full flex items-center justify-between px-3 py-2 bg-gradient-to-r from-cyan-950/50 via-indigo-950/50 to-slate-900/80 hover:from-cyan-900/70 hover:to-indigo-900/70 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-300 hover:text-white transition-all shadow-sm group"
         >
           <div className="flex items-center space-x-2">
             <Scale className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform" />
@@ -91,6 +105,12 @@ export function DocumentList({
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-cyan-400 group-hover:translate-x-0.5 transition-transform" />
         </button>
+      )}
+
+      {tooManyToCompare && onCompareSelected && (
+        <p id="compare-limit" className="text-[11px] text-slate-400">
+          Compare supports up to {MAX_COMPARED_DOCUMENTS} documents. Deselect {selectedDocIds.length - MAX_COMPARED_DOCUMENTS} to compare.
+        </p>
       )}
 
       {/* Search Bar */}
@@ -120,6 +140,8 @@ export function DocumentList({
         ) : (
           filteredDocs.map((doc) => {
             const isSelected = selectedDocIds.includes(doc.id);
+            // aria-disabled, not disabled: clicking still explains the limit.
+            const blockedByLimit = selectionFull && !isSelected && doc.searchable !== false;
             const isPreviewing = activePreviewDoc?.id === doc.id;
 
             return (
@@ -142,7 +164,8 @@ export function DocumentList({
                       className="mt-0.5 text-slate-400 hover:text-indigo-400 transition-colors"
                       disabled={doc.searchable === false}
                       aria-pressed={isSelected}
-                      title={isSelected ? 'Deselect from RAG query' : 'Include in RAG query'}
+                      aria-disabled={blockedByLimit || undefined}
+                      title={isSelected ? 'Deselect from RAG query' : blockedByLimit ? `Selection limit reached (${MAX_SELECTED_DOCUMENTS})` : 'Include in RAG query'}
                     >
                       {isSelected ? (
                         <CheckSquare className="w-4 h-4 text-indigo-400" />
