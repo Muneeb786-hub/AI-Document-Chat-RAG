@@ -37,12 +37,16 @@ def upload(owner):
     return request('/documents/upload',TOKENS[owner],body,'POST','multipart/form-data; boundary='+boundary)['document']
 
 
+def personal_environment():
+    configuration={owner:{'token_sha256':hashlib.sha256(token.encode()).hexdigest(),'expires_at':int(time.time())+3600}
+                   for owner,token in TOKENS.items()}
+    return os.environ | {'USER_CREDENTIALS':json.dumps(configuration),'LEGACY_OWNER_ID':'alice','OPENAI_API_KEY':''}
+
+
 def main():
     assert os.environ.get('GITHUB_ACTIONS') == 'true', 'Run only in the disposable GitHub container job'
     assert os.environ.get('APP_MODE') == 'demo', 'Disposable demo containers required'
-    configuration={owner:{'token_sha256':hashlib.sha256(token.encode()).hexdigest(),'expires_at':int(time.time())+3600}
-                   for owner,token in TOKENS.items()}
-    env=os.environ | {'USER_CREDENTIALS':json.dumps(configuration),'LEGACY_OWNER_ID':'alice','OPENAI_API_KEY':''}
+    env=personal_environment()
     command=['docker','compose']
     subprocess.run(command+['up','-d','--wait','--wait-timeout','180'],env=env,check=True)
     documents={owner:upload(owner) for owner in TOKENS}

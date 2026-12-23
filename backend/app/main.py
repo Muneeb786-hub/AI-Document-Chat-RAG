@@ -35,9 +35,10 @@ def create_application() -> FastAPI:
     application = FastAPI(
         title=settings.PROJECT_NAME,
         version=settings.VERSION,
-        description="Single-workspace document retrieval service with explicit live and demo modes.",
-        docs_url="/docs",
-        redoc_url="/redoc",
+        description="Document retrieval service with explicit live and demo modes.",
+        # These pages load scripts from another site, which must not run where a session cookie is valid.
+        docs_url="/docs" if settings.ACCESS_MODE == "token" else None,
+        redoc_url="/redoc" if settings.ACCESS_MODE == "token" else None,
         openapi_url=f"{settings.API_V1_STR}/openapi.json",
         lifespan=lifespan,
     )

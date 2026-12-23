@@ -306,18 +306,18 @@ def test_restore_failure_never_leaves_usable_sessions(personal, tmp_path, monkey
     assert not (tmp_path / 'restored' / 'vectors' / 'documents.sqlite3').exists()
 
 
-def test_command_line_previews_but_does_not_migrate_yet(personal, capsys):
+def test_command_line_previews_then_migrates(personal, capsys):
     before = personal.dump()
     mapping = personal.root / 'mapping.json'
     mapping.write_text(json.dumps(MAPPING))
     mapping.chmod(0o600)
     accounts.main(['preview', '--vectors', str(personal.vectors), '--mapping', str(mapping)])
     assert 'alice -> alice@example.test' in capsys.readouterr().out
-    with pytest.raises(SystemExit) as stopped:
-        accounts.main(['migrate', '--vectors', str(personal.vectors), '--mapping', str(mapping), '--snapshot',
-                       str(personal.snapshot), '--links-output', str(personal.links), '--app-url', URL])
-    assert stopped.value.code == 2 and 'only preview' in capsys.readouterr().err
     assert_unchanged(personal, before)
+    accounts.main(['migrate', '--vectors', str(personal.vectors), '--mapping', str(mapping), '--snapshot',
+                   str(personal.snapshot), '--links-output', str(personal.links), '--app-url', URL])
+    printed = capsys.readouterr().out
+    assert 'migrate completed' in printed and '#token=' not in printed and '#token=' in personal.links.read_text()
 
 
 @pytest.mark.parametrize('statement', [

@@ -20,7 +20,7 @@ class RequestGuardMiddleware:
         prefix = settings.API_V1_STR
         protected = path.startswith(prefix + "/") and path not in {prefix + "/health", prefix + "/ready", prefix + "/openapi.json"}
         headers = dict(scope.get("headers", []))
-        owner = None  # Public routes get no document scope at all.
+        owner = session = None  # Public routes get no document scope at all.
         if protected and settings.ACCESS_MODE == "accounts":
             try:
                 check_request_origin(scope["method"], headers)
@@ -51,6 +51,9 @@ class RequestGuardMiddleware:
                 received += len(message.get("body", b""))
                 if received > limit:
                     raise HTTPException(413, "Request body exceeds the allowed size.")
+                if session and not message.get("more_body"):
+                    # A slow upload can outlast the person's access, so check again before acting on it.
+                    await authorize(scope["method"], path[len(prefix):], headers)
             return message
 
         bucket = None

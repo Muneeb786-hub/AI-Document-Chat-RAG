@@ -14,7 +14,7 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, ACCOUNTS_AVAILABLE, DOCUMENT_TABLES, TOKEN_SCHEMA,
+from app.core.account_schema import (ACCOUNT_SCHEMA, ACCOUNT_TABLES, DOCUMENT_TABLES, TOKEN_SCHEMA,
                                      hash_token, normalize_email)
 from app.core.storage_privacy import private_directory
 from app.core.workspace_lock import WorkspaceLock
@@ -357,8 +357,6 @@ def main(arguments=None):
             command.add_argument('--links-output', required=True, type=Path)
             command.add_argument('--app-url', required=True)
     args = parser.parse_args(arguments)
-    if args.command in ('migrate', 'create-admin') and not ACCOUNTS_AVAILABLE:
-        parser.error('This release can only preview: it cannot run a workspace that uses accounts yet')
     try:
         if args.command == 'access-link':
             purpose = access_link(args.vectors, args.email, args.links_output, args.app_url)

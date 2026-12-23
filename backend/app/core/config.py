@@ -62,9 +62,6 @@ class Settings(BaseSettings):
 
     def validate_runtime(self) -> None:
         if self.ACCESS_MODE == "accounts":
-            from app.core.account_schema import ACCOUNTS_AVAILABLE
-            if not ACCOUNTS_AVAILABLE:
-                raise RuntimeError("Accounts mode is not available in this release. Use ACCESS_MODE=token.")
             self._validate_origins()
         token = self.WORKSPACE_ACCESS_TOKEN.get_secret_value()
         from app.core.identity import credentials

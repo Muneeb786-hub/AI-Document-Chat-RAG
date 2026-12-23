@@ -120,6 +120,14 @@ jobs:
       - run: npm run test:e2e
         working-directory: frontend
       - run: python scripts/private_smoke.py
+      - name: Migrate the containers to accounts
+        run: python scripts/accounts_smoke.py /tmp/accounts-admin.tsv
+      - name: Accounts browser flows
+        run: npm run test:e2e
+        working-directory: frontend
+        env:
+          E2E_ACCOUNTS: '1'
+          ACCOUNTS_LINKS_FILE: /tmp/accounts-admin.tsv
       - name: Scan built images and generate SBOMs
         run: python scripts/scan_images.py --output /tmp/image-security
       - uses: actions/upload-artifact@v4

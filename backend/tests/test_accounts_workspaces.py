@@ -45,8 +45,8 @@ class Person:
         self.id = (await self.client.get(f'{API}/auth/me')).json()['id']
         return self
 
-    async def __call__(self, method, path, workspace=None, **options):
-        headers = {'X-Workspace-ID': workspace} if workspace else {}
+    async def __call__(self, method, path, workspace=None, headers=None, **options):
+        headers = (headers or {}) | ({'X-Workspace-ID': workspace} if workspace else {})
         return await self.client.request(method, API + path, headers=headers, **options)
 
     async def upload(self, workspace, text, name='same.pdf'):
@@ -204,6 +204,26 @@ async def test_readers_are_refused_before_an_upload_is_read(world):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('ending, status', [('removed', 404), ('demoted', 403), ('disabled', 401)])
+async def test_a_slow_upload_is_refused_when_access_ends_before_it_finishes(world, ending, status):
+    head, tail = (b'--x\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4',
+                  b'\r\n--x--\r\n')
+
+    async def body():
+        yield head
+        if ending == 'removed':
+            world.sql('DELETE FROM memberships WHERE user_id=?', world.ed.id)
+        elif ending == 'demoted':
+            world.sql("UPDATE memberships SET role='reader' WHERE user_id=?", world.ed.id)
+        else:
+            accounts.set_enabled(world.vectors, world.ed.email, False)
+        yield tail
+    reply = await world.ed('POST', '/documents/upload', world.a, content=body(), headers={'Content-Type': 'multipart/form-data; boundary=x'})
+    assert reply.status_code == status, reply.text
+    assert world.sql('SELECT COUNT(*) FROM documents') == [(0,)]
+
+
+@pytest.mark.asyncio
 async def test_feedback_is_private_to_each_person(world):
     doc, message = await world.ed.upload(world.a, 'Shared text.'), str(uuid.uuid4())
     body = {'answer_sha256': 'a' * 64, 'document_ids': [doc]}
@@ -300,7 +320,7 @@ async def test_invitations_work_once_for_the_named_person(world):
     assert (await world.rae('POST', '/auth/join', json={'token': token})).status_code == 403
     for path in ('activate', 'reset-password'):
         assert (await guest('POST', f'/auth/{path}', json={'token': token, 'password': PASSWORD})).status_code == 400
-    assert (await guest('POST', '/auth/accept-invitation', json=body | {'token': 'x' + token[1:]})).status_code == 400
+    assert (await guest('POST', '/auth/accept-invitation', json=body | {'token': token[::-1]})).status_code == 400
     assert (await guest('POST', '/auth/accept-invitation', json=body)).status_code == 204
     assert (await guest('POST', '/auth/accept-invitation', json=body)).status_code == 400
     await guest.sign_in()
