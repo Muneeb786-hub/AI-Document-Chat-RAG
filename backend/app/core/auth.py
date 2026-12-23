@@ -30,8 +30,11 @@ def check_workspace_token(authorization: str) -> str:
 
 async def require_workspace_access(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-) -> AsyncGenerator[str, None]:
-    from app.core.identity import owner_context
+) -> AsyncGenerator[object, None]:
+    from app.core.identity import Member, owner_context
+    if settings.ACCESS_MODE == "accounts" and isinstance(owner_context.get(), Member):
+        yield owner_context.get()  # RequestGuardMiddleware verified the session and membership.
+        return
     owner = check_workspace_token(f"{credentials.scheme} {credentials.credentials}" if credentials else "")
     context = owner_context.set(owner)
     try:

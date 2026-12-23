@@ -29,6 +29,7 @@ class DocumentItem(BaseModel):
     index_id: Optional[str] = None
     searchable: bool = False
     can_retry: bool = False
+    can_delete: bool = True
     error_message: Optional[str] = Field(default=None, description="Error details if processing failed")
     summary: Optional[str] = Field(default=None, description="Brief summary or metadata preview")
 

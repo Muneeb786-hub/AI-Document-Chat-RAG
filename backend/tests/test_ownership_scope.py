@@ -82,6 +82,7 @@ async def test_public_routes_have_no_document_scope_and_protected_routes_restore
     from app.api.v1.endpoints import health
     from app.main import app
     from tests.conftest import AUTH_HEADERS
+    health.settings.ensure_directories()  # Readiness needs them, whichever test runs first.
     seen = []
     monkeypatch.setattr(health.document_repository,'ping',lambda: seen.append(owner_context.get()))
     async with AsyncClient(transport=ASGITransport(app=app),base_url='http://test') as client:

@@ -46,7 +46,7 @@ create; see [Deployment](deployment.md#accounts-migration-preview-only).
 
 Sign-in, sign-out, activation, password reset and password change exist under `/api/v1/auth`, but answer
 only in `ACCESS_MODE=accounts`, which startup refuses in this release. In that mode access tokens are not
-accepted, and documents stay closed until workspace roles are added. Rules that already hold:
+accepted. Rules that already hold:
 
 - Sessions are random cookies that page scripts cannot read. Only a hash is stored. They end after 8 hours
   without use, after 7 days, on sign-out, on any password change, and when an operator disables the account.
@@ -58,3 +58,19 @@ accepted, and documents stay closed until workspace roles are added. Rules that 
   `python -m operations.accounts access-link`, and block or restore a person with `disable` and `enable`.
 - The address limit uses the direct network peer. Behind a proxy everyone would share one address, so
   trusted-proxy settings are required before deployment.
+
+Workspaces and roles in accounts mode:
+
+- `backend/app/core/permissions.py` lists the permission for every API route. A route missing from it is
+  refused, and a test fails. The check runs before the request body is read.
+- Each request names its workspace in `X-Workspace-ID`. Unknown workspaces and ones the person does not
+  belong to give the same 404. A role that is too low gives 403.
+- Readers ask, compare, extract and give feedback. Editors also upload and rebuild, and delete their own
+  uploads. Admins delete any document and manage members. The last active admin cannot leave or be demoted.
+- Reads are checked again as the reply is sent, so an answer is withheld from someone removed, signed out
+  or disabled while it was being generated.
+- Invitations are for one email address, work once, expire after 72 hours, and stop working when the admin
+  who made them loses that role. They can create an account but never set an existing person's password.
+- An invitation does not prove that the person owns the email address, because no email is sent.
+- Indexed text without a document record stays unavailable, because its workspace is unknown.
+- Requests count toward a limit per person and one four times larger per workspace.

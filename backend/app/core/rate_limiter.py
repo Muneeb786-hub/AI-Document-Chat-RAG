@@ -49,6 +49,10 @@ class InMemoryRateLimiter:
         return True, 0
 
 
+WORKSPACE_MULTIPLE = 4
+MAX_QUOTA_EVENTS = 10000
+
+
 class PersistentRateLimiter:
     """Atomic on-disk quotas for the supported single-host backend; never store bearer tokens."""
 
@@ -76,16 +80,22 @@ class PersistentRateLimiter:
     def reset(self):
         # Offline/test maintenance only, never an HTTP endpoint.
         with self._connection() as db:
-            db.execute('DELETE FROM quota_events WHERE bucket=?', (self.name,))
+            db.execute('DELETE FROM quota_events WHERE bucket IN (?,?)', (self.name, self.name + ':workspace'))
         db.close()
 
     def check_rate_limit(self, request):
         import hashlib
         import sqlite3
-        from app.core.identity import owner_context
+        from app.core.identity import Member, owner_context
         owner = owner_context.get()
-        subject = ('user:' + owner) if isinstance(owner, str) and owner and owner != 'legacy' else 'peer:' + (request.client.host if request.client else 'unknown')
-        subject = hashlib.sha256(subject.encode()).hexdigest()
+        if isinstance(owner, Member):
+            # One member cannot use up the workspace's share alone, and many members share one larger limit.
+            quotas = [(self.name, 'user:' + owner.user_id, self.requests_per_window),
+                      (self.name + ':workspace', 'workspace:' + owner.workspace_id, self.requests_per_window * WORKSPACE_MULTIPLE)]
+        else:
+            subject = ('user:' + owner) if isinstance(owner, str) and owner and owner != 'legacy' else 'peer:' + (request.client.host if request.client else 'unknown')
+            quotas = [(self.name, subject, self.requests_per_window)]
+        quotas = [(bucket, hashlib.sha256(subject.encode()).hexdigest(), limit) for bucket, subject, limit in quotas]
         now = time.time()
         db = None
         try:
@@ -93,12 +103,13 @@ class PersistentRateLimiter:
             with db:
                 db.execute('BEGIN IMMEDIATE')
                 db.execute('DELETE FROM quota_events WHERE stamp<=?', (now-self.window_seconds,))
-                count, oldest = db.execute('SELECT COUNT(*),MIN(stamp) FROM quota_events WHERE bucket=? AND subject=?', (self.name,subject)).fetchone()
-                if count >= self.requests_per_window:
-                    return False, max(1, int(self.window_seconds - (now-oldest)) + 1)
-                if db.execute('SELECT COUNT(*) FROM quota_events').fetchone()[0] >= 10000:
+                for bucket, subject, limit in quotas:
+                    count, oldest = db.execute('SELECT COUNT(*),MIN(stamp) FROM quota_events WHERE bucket=? AND subject=?', (bucket,subject)).fetchone()
+                    if count >= limit:
+                        return False, max(1, int(self.window_seconds - (now-oldest)) + 1)
+                if db.execute('SELECT COUNT(*) FROM quota_events').fetchone()[0] >= MAX_QUOTA_EVENTS * len(quotas):
                     return False, self.window_seconds
-                db.execute('INSERT INTO quota_events VALUES (?,?,?)', (self.name, subject, now))
+                db.executemany('INSERT INTO quota_events VALUES (?,?,?)', [(bucket, subject, now) for bucket, subject, _ in quotas])
             return True, 0
         except sqlite3.Error:
             raise HTTPException(503, 'Request quota storage is unavailable. Please retry.') from None

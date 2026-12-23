@@ -283,11 +283,11 @@ def test_oldest_sessions_are_dropped_at_the_limit(world):
 
 def test_tokens_and_anonymous_requests_reach_no_documents_in_accounts_mode(world):
     bearer = {'Authorization': f"Bearer {settings.WORKSPACE_ACCESS_TOKEN.get_secret_value()}"}
-    for method, path in (('GET', '/documents'), ('GET', '/session'), ('GET', '/auth/me'), ('POST', '/chat/ask'), ('DELETE', '/documents/x')):
+    for method, path in (('GET', '/documents'), ('GET', '/session'), ('GET', '/auth/me'), ('POST', '/chat/query'), ('DELETE', '/documents/x')):
         assert world.client().request(method, API + path, headers=bearer).status_code == 401
     world.activate()
-    # Documents stay closed to signed-in people too, until workspace roles exist.
-    assert world.signed_in().get(f'{API}/documents').status_code == 401
+    # Being signed in is not enough: a request must also name a workspace the person belongs to.
+    assert world.signed_in().get(f'{API}/documents').status_code == 400
 
 
 def test_account_routes_do_not_exist_in_token_mode(world, monkeypatch):

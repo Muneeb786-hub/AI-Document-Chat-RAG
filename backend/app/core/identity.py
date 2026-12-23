@@ -1,6 +1,7 @@
 """Server-derived private-corpus identity. A missing scope is an error, never unrestricted access."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 import hashlib
 import json
 import re
@@ -20,17 +21,32 @@ class _SystemScope:
 SYSTEM_SCOPE = _SystemScope()
 
 
+@dataclass(frozen=True)
+class Member:
+    """One person acting in one workspace. Created only from a verified session and stored membership."""
+    workspace_id: str
+    user_id: str
+    role: str
+
+
 class MissingScopeError(RuntimeError):
     def __init__(self):
         super().__init__('Document access requires an owner or an explicit system scope.')
 
 
 def require_scope():
-    """Return the current owner ID or SYSTEM_SCOPE; unset or empty scopes fail closed."""
+    """Return the current owner ID, Member or SYSTEM_SCOPE; unset or empty scopes fail closed."""
     scope = owner_context.get()
-    if scope is SYSTEM_SCOPE or (isinstance(scope, str) and scope):
+    if scope is SYSTEM_SCOPE or isinstance(scope, Member) or (isinstance(scope, str) and scope):
         return scope
     raise MissingScopeError()
+
+
+def current_member():
+    scope = require_scope()
+    if not isinstance(scope, Member):
+        raise MissingScopeError()
+    return scope
 
 
 @contextmanager
@@ -48,8 +64,8 @@ def system_scope():
 
 
 def owner_scope(owner):
-    """Act as one owner outside HTTP requests, for example in offline evaluation."""
-    if not isinstance(owner, str) or not owner:
+    """Act as one owner or member outside HTTP requests, for example in offline evaluation."""
+    if not isinstance(owner, Member) and (not isinstance(owner, str) or not owner):
         raise MissingScopeError()
     return _scope(owner)
 
@@ -97,6 +113,8 @@ def resolve_owner(supplied):
     return matched
 
 def prepare_ownership(repository):
+    if repository.accounts:
+        return  # The repository already verified that every document has a workspace.
     with system_scope():
         _prepare_ownership(repository)
 
