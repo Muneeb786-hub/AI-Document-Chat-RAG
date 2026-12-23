@@ -86,15 +86,17 @@ export async function deleteDocumentApi(docId: string): Promise<void> {
 export function fetchDocumentChunks(docId: string): Promise<{ chunks: DocumentChunk[] }> {
   return request(`/api/v1/documents/${encodeURIComponent(docId)}/chunks`);
 }
+/** One key for each question asked, so a request that the network repeats is not counted twice. */
+export const questionHeaders = () => ({ 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() });
 export function extractStructuredData(query: string, documentIds?: string[], topK = 4): Promise<StructuredExtractionResult> {
   return request('/api/v1/chat/extract', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: questionHeaders(),
     body: JSON.stringify({ query, document_ids: documentIds, top_k: topK, schema_type: 'general_metrics' }),
   });
 }
 export function compareDocumentsApi(documentIds: string[], topic?: string): Promise<DocumentCompareResult> {
   return request('/api/v1/documents/compare', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: questionHeaders(),
     body: JSON.stringify({ document_ids: documentIds, comparison_topic: topic || 'Key findings, methodology, and performance metrics', top_k_per_doc: 3 }),
   });
 }

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { ModalFrame } from '@/components/common/ModalFrame';
 import { Account, changePassword, leaveWorkspace, WorkspaceSummary } from '@/lib/accounts';
+import { UsageSection } from './UsageSection';
 import { ErrorText, Field, NewPasswordForm, quietButtonClass, useAction } from './forms';
 
 export function AccountDialog({ account, workspace, onLeft, onClose }: {
@@ -31,6 +32,7 @@ export function AccountDialog({ account, workspace, onLeft, onClose }: {
           </NewPasswordForm>
           <p role="status" className="text-sm text-emerald-300">{saved > 0 && 'Password changed.'}</p>
         </section>
+        <UsageSection workspaceName={workspace.name} />
         <section className="space-y-3 border-t border-slate-800 pt-4">
           <h3 className="text-sm font-semibold">Leave {workspace.name}</h3>
           <p className="text-sm text-slate-400">You lose access at once, and your saved conversations here are erased. Documents you uploaded stay in the workspace.</p>

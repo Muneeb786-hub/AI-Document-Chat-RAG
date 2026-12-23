@@ -1,7 +1,7 @@
 'use client';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { ChatMessage, Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
-import { responseError, workspaceFetch, requestReference } from '@/lib/api';
+import { questionHeaders, responseError, workspaceFetch, requestReference } from '@/lib/api';
 import { readSSE } from '@/lib/sse';
 import { SavedConversation, savedMessages } from '@/lib/conversations';
 
@@ -47,7 +47,7 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
     setIsStreaming(true);
     try {
       const response = await workspaceFetch('/api/v1/chat/stream', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+        method: 'POST', headers: questionHeaders(), signal: controller.signal,
         body: JSON.stringify({ query: prompt, document_ids: selectedDocIds, top_k: settings.topK, score_threshold: settings.scoreThreshold, temperature: settings.temperature,
           ...(saving && { conversation_id: conversationRef.current ?? 'new', ...(exactWording && { exact_wording: true }) }) }),
       });
