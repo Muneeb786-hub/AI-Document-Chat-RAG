@@ -144,6 +144,14 @@ jobs:
           (cd frontend && E2E_DEMO=1 npm run test:e2e)
           python scripts/demo.py start
           python scripts/demo.py remove
+      - name: Keep the page of a failed browser test
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-failures
+          path: frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
       - if: always()
         run: docker compose down --volumes
 
