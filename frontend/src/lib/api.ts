@@ -94,10 +94,10 @@ export function extractStructuredData(query: string, documentIds?: string[], top
     body: JSON.stringify({ query, document_ids: documentIds, top_k: topK, schema_type: 'general_metrics' }),
   });
 }
-export function compareDocumentsApi(documentIds: string[], topic?: string): Promise<DocumentCompareResult> {
+export function compareDocumentsApi(documentIds: string[], topic: string, scoreThreshold: number): Promise<DocumentCompareResult> {
   return request('/api/v1/documents/compare', {
     method: 'POST', headers: questionHeaders(),
-    body: JSON.stringify({ document_ids: documentIds, comparison_topic: topic || 'Key findings, methodology, and performance metrics', top_k_per_doc: 3 }),
+    body: JSON.stringify({ document_ids: documentIds, comparison_topic: topic, top_k_per_doc: 3, score_threshold: scoreThreshold }),
   });
 }
 

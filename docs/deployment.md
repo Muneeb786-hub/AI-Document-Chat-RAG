@@ -72,8 +72,13 @@ exact namespace directories containing SQLite, vectors and source PDFs. In demo 
 
 ```sh
 python -m operations.snapshot backup --vectors /path/to/vectors/demo --uploads /path/to/uploads/demo --snapshot /backups/release-001
-python -m operations.snapshot restore --vectors /restore/vectors/demo --uploads /restore/uploads/demo --snapshot /backups/release-001
+python -m operations.snapshot restore --vectors /restore/vectors/demo --uploads /restore/uploads/demo --snapshot /backups/release-001 --allow-unsigned
 ```
+
+`--allow-unsigned` is needed because this backup has no signature. Every file is still checked against its recorded
+hash, but nothing proves who made the snapshot, so use the option only for backups that you kept yourself. To prove
+the origin too, sign the backup as described under [signed snapshots](low-findings-remediation.md#l3-authenticated-provenance-and-optional-signed-snapshots) and restore it with
+`--allowed-signers` and `--signer-identity` instead.
 
 The utility uses the same workspace lock as the backend, copies both stores, records SHA-256 hashes,
 rejects symbolic links/nested paths and publishes the snapshot only after copying succeeds. Restore
@@ -81,9 +86,24 @@ validates every file before writing, requires empty destinations and never overw
 workspace. Keep the backend stopped until both restore copies complete. An interrupted restore is
 not automatically rolled back: use fresh empty destinations and retry, then reconfigure storage paths.
 The snapshot includes source content; keep it private and use your OS/disk encryption. It contains no
-application environment files, and invokes no providers. For named Docker volumes, use an offline
-container with both volumes and a writable private backup directory mounted; the same module is
-included in the backend image. Do not change ownership of an existing volume without a backup.
+application environment files, and invokes no providers. Do not change ownership of an
+existing volume without a backup.
+
+With Docker Compose the same module runs in the backend image. These commands, from the repository root, back up the
+demo-mode volumes and restore them into the new, empty volumes of a second Compose project. For live mode, replace
+`demo` with `live` in the paths. The restore does not touch
+the original volumes.
+
+```sh
+mkdir -m 700 "$HOME/document-chat-backups"
+docker compose stop
+docker compose run --rm --no-deps -v "$HOME/document-chat-backups:/backups" backend python -m operations.snapshot backup --vectors /app/data/chroma_db/demo --uploads /app/data/uploads/demo --snapshot /backups/release-001
+docker compose -p document-chat-restored run --rm --no-deps -v "$HOME/document-chat-backups:/backups" backend python -m operations.snapshot restore --vectors /app/data/chroma_db/demo --uploads /app/data/uploads/demo --snapshot /backups/release-001 --allow-unsigned
+docker compose -p document-chat-restored up -d --wait
+```
+
+On Linux the container's user (id 1000) must be able to write to that folder. The restored project uses the same ports, so
+keep the original stopped, and keep its volumes until you have checked the restored documents.
 
 Restoring a workspace that uses accounts also ends every session, removes unused invitation, activation
 and reset links, and prints the member list. Review that list before starting the backend: an old backup
@@ -245,5 +265,5 @@ repository-level P2 baseline, not a claim of enterprise production certification
 
 Signed release verification and signed/legacy snapshot restore commands are documented in
 [Low-finding remediation](low-findings-remediation.md). The snapshot CLI now requires trusted signature
-verification by default; add `--allow-unsigned` only when deliberately accepting an old checksum-only
-snapshot. Never treat that option as authenticity verification.
+verification by default; add `--allow-unsigned` only when deliberately accepting a checksum-only
+snapshot that you kept yourself. Never treat that option as authenticity verification.

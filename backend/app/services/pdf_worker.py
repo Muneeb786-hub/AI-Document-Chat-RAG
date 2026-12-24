@@ -67,7 +67,7 @@ def main():
     # Import trusted dependencies before denying all new descriptors and child processes.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     logging.disable(logging.CRITICAL)
-    from app.core.security import validate_pdf_safety
+    from app.core.security import validate_pdf_objects, validate_pdf_safety
     from app.core.exceptions import InvalidFileException
     import fitz
     fitz.TOOLS.mupdf_display_errors(False)
@@ -86,6 +86,11 @@ def main():
         else:
             try:
                 validate_pdf_safety(content)
+                try:
+                    with fitz.open(stream=content, filetype='pdf') as document:
+                        validate_pdf_objects(document)
+                except (fitz.FileDataError, RuntimeError, ValueError):
+                    pass  # Unreadable files are reported by extraction, below.
             except InvalidFileException:
                 result = {'error':'unsafe'}
             else:

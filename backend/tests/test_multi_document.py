@@ -6,6 +6,7 @@ from httpx import AsyncClient, ASGITransport
 from app.main import app
 from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
+from app.services.retrieval_service import retrieval_service
 from app.services.vector_store import vector_store
 
 
@@ -148,3 +149,37 @@ async def test_sample_document_and_comparison_endpoints():
         # 4. Clean up
         await client.delete(f"{settings.API_V1_STR}/documents/{doc_1_id}")
         await client.delete(f"{settings.API_V1_STR}/documents/{doc_2_id}")
+
+
+@pytest.mark.asyncio
+async def test_comparison_uses_the_requested_evidence_threshold(monkeypatch):
+    """With the server's normal 0.6 default, ordinary documents and questions still need to give evidence."""
+    monkeypatch.setattr(retrieval_service, 'default_threshold', 0.6)
+    policies = {
+        'lyra.pdf': 'Lyra Policy. Employees may work from home on three days each week. Production backups are kept for 30 days '
+                    'and tested every quarter. Expenses above 200 euros need approval by a manager before purchase.',
+        'orion.pdf': 'Orion Policy. Staff work in the office on Mondays. Production backups are kept for 14 days and are '
+                     'tested once a year. Travel is booked by the operations team at least two weeks in advance.',
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test', headers=AUTH_HEADERS) as client:
+        ids = []
+        try:
+            for name, text in policies.items():
+                pages = [text[start:start + 80] for start in range(0, len(text), 80)]
+                upload = await client.post(f'{settings.API_V1_STR}/documents/upload',
+                    files={'file': (name, create_custom_pdf(name, ['\n'.join(pages)]), 'application/pdf')})
+                assert upload.status_code == 201, upload.text
+                ids.append(upload.json()['document']['id'])
+            body = {'document_ids': ids, 'comparison_topic': 'How long are backups kept?'}
+            async def details(**extra):
+                response = await client.post(f'{settings.API_V1_STR}/documents/compare', json=body | extra)
+                assert response.status_code == 200, response.text
+                return response.json()['comparison_matrix'][0]['document_details']
+            found = await details(score_threshold=0)
+            assert '30 days' in found[ids[0]] and '14 days' in found[ids[1]]
+            assert set((await details(score_threshold=1)).values()) == {'No matching evidence was retrieved.'}
+            assert set((await details()).values()) == {'No matching evidence was retrieved.'}
+            assert (await client.post(f'{settings.API_V1_STR}/documents/compare', json=body | {'score_threshold': 2})).status_code == 422
+        finally:
+            for doc_id in ids:
+                await client.delete(f'{settings.API_V1_STR}/documents/{doc_id}')

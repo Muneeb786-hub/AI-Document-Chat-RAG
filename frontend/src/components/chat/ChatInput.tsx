@@ -11,6 +11,7 @@ import {
   MicOff,
   Layers,
 } from 'lucide-react';
+import { withDictation } from '@/lib/dictation';
 
 interface ChatInputProps {
   onSendMessage: (text: string) => void;
@@ -53,6 +54,7 @@ export function ChatInput({
   const [isListening, setIsListening] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const beforeDictation = useRef('');
 
   // Auto resize textarea
   useEffect(() => {
@@ -73,10 +75,7 @@ export function ChatInput({
       recognition.lang = 'en-US';
 
       recognition.onresult = (event) => {
-        const transcript = Array.from(event.results)
-          .map((result) => result[0].transcript)
-          .join('');
-        setInput((prev) => `${prev} ${transcript}`.trim());
+        setInput(withDictation(beforeDictation.current, event.results));
       };
 
       recognition.onerror = () => {
@@ -99,6 +98,7 @@ export function ChatInput({
       setIsListening(false);
     } else {
       try {
+        beforeDictation.current = input;
         recognitionRef.current.start();
         setIsListening(true);
       } catch {
@@ -107,13 +107,16 @@ export function ChatInput({
     }
   };
 
+  /** Drops words still being recognised, so a late result cannot replace what the person typed or sent. */
+  const endDictation = () => {
+    recognitionRef.current?.abort();
+    setIsListening(false);
+  };
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!input.trim() || isStreaming) return;
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-    }
+    endDictation();
     onSendMessage(input.trim());
     setInput('');
     if (textareaRef.current) {
@@ -123,6 +126,7 @@ export function ChatInput({
 
   const handleSuggestionClick = (promptText: string) => {
     if (selectedDocCount === 0 || isStreaming) return;
+    endDictation();
     setInput(promptText);
     if (textareaRef.current) {
       textareaRef.current.focus();
@@ -175,7 +179,7 @@ export function ChatInput({
           ref={textareaRef}
           aria-label="Your question"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => { endDictation(); setInput(e.target.value); }}
           onKeyDown={handleKeyDown}
           placeholder={
             selectedDocCount === 0

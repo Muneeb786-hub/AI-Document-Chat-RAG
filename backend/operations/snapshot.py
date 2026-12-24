@@ -70,7 +70,8 @@ def restore(snapshot, vectors, uploads, expected_release=None, allowed_signers=N
     signed=(snapshot / 'manifest.json.sig').exists()
     if signed or require_signature or allowed_signers or signer_identity:
         if not allowed_signers or not signer_identity:
-            raise ValueError('Signed restore requires external allowed signers and signer identity')
+            raise ValueError('Signed restore requires external allowed signers and signer identity'
+                             + ('' if signed else '. For a snapshot made without a signing key, add --allow-unsigned'))
         if Path(allowed_signers).resolve().is_relative_to(snapshot):
             raise ValueError('Trusted signer configuration must be outside the snapshot')
         from operations.signatures import verify
@@ -118,7 +119,7 @@ def main():
     parser.add_argument('--signing-key',type=Path)
     parser.add_argument('--allowed-signers',type=Path)
     parser.add_argument('--signer-identity')
-    parser.add_argument('--allow-unsigned',action='store_true',help='Explicitly accept a legacy unsigned snapshot')
+    parser.add_argument('--allow-unsigned',action='store_true',help='Accept a snapshot made without --signing-key: its files are checked, but not who made it')
     parser.add_argument('--release-root',type=Path)
     parser.add_argument('--release-manifest',type=Path)
     args = parser.parse_args()

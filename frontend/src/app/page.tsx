@@ -132,7 +132,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
         onOpenConversations={signedIn ? () => setIsConversationsOpen(true) : undefined}
       />
 
-      {error && <div role="alert" className="px-4 py-3 bg-red-950 text-red-200 text-sm">{error}</div>}
+      {error && <div role="alert" className="px-4 py-3 bg-red-950 text-red-200 text-sm whitespace-pre-line">{error}</div>}
       {/* The open sidebar shows this notice beside the list instead. */}
       {selectionNotice && !isSidebarOpen && <div role="status" className="px-4 py-3 bg-amber-950 text-amber-200 text-sm">{selectionNotice}</div>}
       {/* Main 3-Pane Split Workspace */}
@@ -219,7 +219,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
         onClose={() => setIsConversationsOpen(false)}
       />}
 
-      {comparisonIds && <ComparisonPanel key={comparisonIds.join(',')} documents={comparisonIds.map(id=>documents.find(document=>document.id===id)).filter((document):document is NonNullable<typeof document>=>Boolean(document))} onClose={()=>setComparisonIds(null)} />}
+      {comparisonIds && <ComparisonPanel key={comparisonIds.join(',')} documents={comparisonIds.map(id=>documents.find(document=>document.id===id)).filter((document):document is NonNullable<typeof document>=>Boolean(document))} scoreThreshold={ragSettings.scoreThreshold} onClose={()=>setComparisonIds(null)} />}
 
       {/* Interactive Command Palette (Cmd+K) */}
       {isCommandPaletteOpen && <CommandPalette

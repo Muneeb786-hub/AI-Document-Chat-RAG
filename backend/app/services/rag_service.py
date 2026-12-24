@@ -258,6 +258,7 @@ class RAGService:
         document_ids: List[str],
         comparison_topic: str = "Key findings, methodology, and quantitative performance metrics",
         top_k_per_doc: int = 3,
+        score_threshold: Optional[float] = None,
     ) -> DocumentCompareResponse:
         """
         Execute cross-document comparative analysis between two or more documents.
@@ -271,6 +272,7 @@ class RAGService:
                 query=comparison_topic,
                 document_ids=[doc_id],
                 top_k=top_k_per_doc,
+                score_threshold=score_threshold,
             )
             accumulated_chunks.extend(chunks)
             if chunks:

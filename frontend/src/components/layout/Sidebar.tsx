@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { DocumentItem } from '@/types/document';
+import type { QueuedUpload } from '@/lib/uploads';
 import type { ListState } from '@/hooks/useDocuments';
 import { DocumentUpload } from '../documents/DocumentUpload';
 import { DocumentList } from '../documents/DocumentList';
@@ -20,8 +21,8 @@ interface SidebarProps {
   selectedDocIds: string[];
   selectionNotice: string | null;
   activePreviewDoc: DocumentItem | null;
-  uploadingFiles: { filename: string }[];
-  onUpload: (file: File) => Promise<void>;
+  uploadingFiles: QueuedUpload[];
+  onUpload: (files: File[]) => Promise<void>;
   onLoadSample?: () => Promise<void>;
   onToggleSelect: (id: string) => void;
   onSelectAll: () => void;

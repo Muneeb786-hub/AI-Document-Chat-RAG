@@ -1,5 +1,6 @@
 import io
 import zlib
+import fitz
 import pytest
 from httpx import AsyncClient, ASGITransport
 from starlette.requests import Request
@@ -9,6 +10,7 @@ from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
 from app.core.security import (
     sanitize_filename,
+    validate_pdf_objects,
     validate_pdf_safety,
     validate_pdf_magic_bytes,
     redact_sensitive_pii,
@@ -19,6 +21,7 @@ from app.core.security import (
 from app.core.exceptions import InvalidFileException
 from app.core.rate_limiter import InMemoryRateLimiter
 from app.services.security_service import security_service
+from app.services.pdf_service import pdf_service
 from app.services.rag_service import rag_service
 
 
@@ -196,3 +199,84 @@ async def test_security_headers_and_malicious_upload_rejection():
         chat_res = await client.post(f"{settings.API_V1_STR}/chat/query", json=attack_payload)
         assert chat_res.status_code == 400
         assert "Security alert" in chat_res.json()["detail"]
+
+
+def pdf_with(extra: str = '', use_objstms: int = 0, form: bool = False) -> bytes:
+    """A one-page PDF, optionally with a text field and one more object that the document catalog uses."""
+    with fitz.open() as document:
+        page = document.new_page()
+        page.insert_text((50, 72), 'Synthetic expenses are approved within 5 days.')
+        if form:
+            field = fitz.Widget()
+            field.field_name, field.field_type, field.rect = 'reason', fitz.PDF_WIDGET_TYPE_TEXT, fitz.Rect(50, 100, 250, 120)
+            page.add_widget(field)
+        if extra:
+            xref = document.get_new_xref()
+            document.update_object(xref, extra)
+            document.xref_set_key(document.pdf_catalog(), 'OpenAction', f'{xref} 0 R')
+        return document.tobytes(use_objstms=use_objstms, deflate=bool(use_objstms))
+
+
+def test_form_without_scripts_is_accepted_and_read():
+    content = pdf_with(form=True)
+    assert b'/AcroForm' in content
+    pdf_service.validate_bytes(content)
+    pages, _ = pdf_service.extract_text_from_bytes(content)
+    assert 'approved within 5 days' in pages[0].text
+
+
+def test_script_marker_inside_image_data_is_accepted():
+    with fitz.open() as document:
+        page = document.new_page()
+        page.insert_text((50, 72), 'Synthetic report with a picture.')
+        page.insert_image(fitz.Rect(50, 100, 150, 200), pixmap=fitz.Pixmap(fitz.csRGB, 8, 8, bytes(range(192)), False))
+        image = page.get_images()[0][0]
+        pixels = b'\x8f/JS\x01/Launch ' + bytes(178)
+        document.update_stream(image, pixels, compress=False)
+        document.xref_set_key(image, 'Filter', 'null')
+        content = document.tobytes()
+    assert b'/JS\x01' in content
+    pdf_service.validate_bytes(content)
+    assert 'with a picture' in pdf_service.extract_text_from_bytes(content)[0][0].text
+
+
+@pytest.mark.parametrize('form', [False, True])
+@pytest.mark.parametrize('use_objstms', [0, 1])
+@pytest.mark.parametrize('action', [
+    '<</S/JavaScript/JS(app.alert\\(1\\))>>', '<</S/Launch/F(calc.exe)>>', '<</S/SubmitForm/F(https://example.test)>>',
+    '<</S/ImportData/F(data.fdf)>>', '<</Names<</EmbeddedFiles<</Names[]>>>>>>', '<</Subtype/RichMedia>>', '<</XFA[]>>',
+    '<</S/GoTo/Next[<</S/JavaScript/JS 1 0 R>>]>>',
+])
+def test_active_content_is_refused_in_plain_and_compressed_objects(action, use_objstms, form):
+    content = pdf_with(action, use_objstms, form)
+    with pytest.raises(InvalidFileException, match='active scripting'):
+        pdf_service.validate_bytes(content)
+    with pytest.raises(InvalidFileException, match='active scripting'):
+        pdf_service.extract_text_from_bytes(content)
+
+
+def test_compressed_script_is_found_only_by_reading_objects():
+    """Guards the object check itself: the script below is not visible in the file's bytes."""
+    content = pdf_with('<</S/JavaScript/JS(app.alert\\(1\\))>>', use_objstms=1)
+    assert b'/JS' not in content
+    validate_pdf_safety(content)
+    with fitz.open(stream=content, filetype='pdf') as document, pytest.raises(InvalidFileException, match='active scripting'):
+        validate_pdf_objects(document)
+
+
+@pytest.mark.parametrize('hidden', [
+    b'1 0 obj\n<< /S /J#61vaScript /J#53 (app.alert) >>\nendobj',
+    b'stream\n9 0 obj\n<< /S /JavaScript /JS (app.alert) >>\nendobj\nendstream',
+    b'stream\n<< /S /JavaScript /JS (app.alert) >>',
+])
+def test_escaped_or_disguised_scripts_are_refused_before_parsing(hidden):
+    with pytest.raises(InvalidFileException, match='active scripting'):
+        validate_pdf_safety(b'%PDF-1.7\n' + hidden)
+
+
+def test_text_that_mentions_a_script_name_is_accepted():
+    with fitz.open() as document:
+        document.new_page().insert_text((50, 72), 'The /JS and /Launch names explained.')
+        document.set_toc([[1, 'Using (see /JS) safely', 1]])
+        content = document.tobytes(use_objstms=1)
+    pdf_service.validate_bytes(content)

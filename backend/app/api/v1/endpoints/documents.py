@@ -251,4 +251,5 @@ async def compare_documents_endpoint(payload: DocumentCompareRequest, question: 
             document_ids=payload.document_ids,
             comparison_topic=payload.comparison_topic or "Key findings and metrics",
             top_k_per_doc=payload.top_k_per_doc,
+            score_threshold=payload.score_threshold,
         )
