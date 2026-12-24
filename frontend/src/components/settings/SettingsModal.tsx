@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { X, Sliders, RotateCcw, Cpu, Database, Flame, Check } from 'lucide-react';
+import { ModalFrame } from '@/components/common/ModalFrame';
 import { RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
 
 interface SettingsModalProps {
@@ -31,8 +32,7 @@ export function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
+    <ModalFrame label="Settings" onClose={onClose} initialFocus="input" className="w-[28rem] rounded-2xl border-slate-800 bg-slate-900 p-0 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-950/60">
           <div className="flex items-center space-x-2.5">
@@ -45,6 +45,8 @@ export function SettingsModal({
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close settings"
             onClick={onClose}
             className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
@@ -67,6 +69,7 @@ export function SettingsModal({
             </div>
             <input
               type="range"
+              aria-label="Top-K Context Chunks"
               min="1"
               max="10"
               step="1"
@@ -94,6 +97,7 @@ export function SettingsModal({
             </div>
             <input
               type="range"
+              aria-label="Similarity Threshold"
               min="0.0"
               max="0.8"
               step="0.05"
@@ -124,6 +128,7 @@ export function SettingsModal({
             </div>
             <input
               type="range"
+              aria-label="Model Temperature"
               min="0.0"
               max="1.0"
               step="0.05"
@@ -203,7 +208,6 @@ export function SettingsModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalFrame>
   );
 }
