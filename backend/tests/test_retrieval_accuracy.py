@@ -207,7 +207,7 @@ async def test_comparison_uses_globally_unique_labels_for_same_named_documents(m
     monkeypatch.setattr(settings, 'APP_MODE', 'live')
     async def retrieve(**kwargs): return chunks(doc_id=kwargs['document_ids'][0]), 'context'
     monkeypatch.setattr(retrieval_service, 'retrieve_relevant_chunks', retrieve)
-    result = await rag_service.compare_documents(['first','second'])
+    result = await rag_service.compare_documents(['first','second'], 'backups')
     assert [(c.doc_id, c.label) for c in result.citations] == [('first','S1'),('second','S2')]
 
 
@@ -228,7 +228,7 @@ def test_vector_scores_are_cosine_similarity_not_rescaled_confidence(distance, e
 
 def test_chunk_count_limit_stops_excessive_overlap_before_embedding(monkeypatch):
     monkeypatch.setattr(settings, 'MAX_DOCUMENT_CHUNKS', 2)
-    with pytest.raises(DocumentProcessingException, match='maximum supported chunk count'):
+    with pytest.raises(DocumentProcessingException, match='more text than can be added'):
         chunks('x' * 100, size=20, overlap=19)
 
 

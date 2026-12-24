@@ -40,27 +40,29 @@ test('SSE truncated JSON is an error, never answer text', async () => {
 const { markdownToHtml } = load('../src/lib/printMarkdown.tsx', { require: name => ({
   'react/jsx-runtime': jsxRuntime, 'react-markdown': { __esModule: true, default: ReactMarkdown }, 'react-dom/server': { renderToStaticMarkup },
 })[name] });
-async function printed(messages, documents) {
+const answers = load('../src/lib/answers.ts');
+const loadExport = globals => load('../src/lib/export.ts', { require: name => name === '@/lib/answers' ? answers : { markdownToHtml }, ...globals });
+async function printed(messages) {
   let html = '';
   const popup = { document: { open() {}, write(value) { html = value; }, close() {} }, focus() {}, print() {} };
-  const { exportChatAsPDF } = load('../src/lib/export.ts', { window: { open: () => popup }, setTimeout() {}, require: () => ({ markdownToHtml }) });
-  await exportChatAsPDF(messages, documents);
+  const { exportChatAsPDF } = loadExport({ window: { open: () => popup }, setTimeout() {} });
+  assert.equal(await exportChatAsPDF(messages), true);
   return html;
 }
 
 test('print export escapes every untrusted field', async () => {
   const attack = '<img src=x onerror="alert(1)"> & <script>evil()</script>';
-  const html = await printed([{ role: 'assistant', content: attack, citations: [{ doc_name: attack, snippet: attack, page_number: 1 }] }], [{ original_filename: attack }]);
+  const html = await printed([{ role: 'user', content: attack }, { role: 'assistant', content: attack, searchedFor: attack, citations: [{ label: attack, doc_name: attack, snippet: attack, page_number: attack }] }]);
   assert(!html.includes('<img'));
   assert(!html.includes('<script>'));
-  assert.equal(html.split('&lt;img').length - 1, 4);
+  assert.equal(html.split('&lt;img').length - 1, 8);
   assert(html.includes('&amp;'));
 });
 
 test('print export renders Markdown but nothing that can be opened, loaded or run', async () => {
   const content = '**Demo mode**\n\n[S1] a.pdf, page 1:\n\n```text\n**kept** as <b>typed</b>\n```\n\nFirst [S1].\nSecond [S2].\n\n'
     + '[click](javascript:alert(1)) [site](https://example.test/x) ![pixel](https://example.test/p.png)';
-  const html = await printed([{ role: 'assistant', content }], []);
+  const html = await printed([{ role: 'assistant', content }]);
   assert(html.includes('<strong>Demo mode</strong>'));
   assert(html.includes('**kept** as &lt;b&gt;typed&lt;/b&gt;'));
   assert(html.includes('First [S1].\nSecond [S2].'));
@@ -69,12 +71,30 @@ test('print export renders Markdown but nothing that can be opened, loaded or ru
   assert(html.includes("default-src 'none'"));
 });
 
+test('a printed demo answer shows each passage once, in full, above its source', async () => {
+  const snippet = '保存期間は30日です。 🙂\nمدة الاحتفاظ ٣٠ يومًا';
+  const citation = { label: 'S1', doc_name: 'QA-日本語.pdf', page_number: 2, snippet, kind: 'quoted_excerpt', truncated_after: true };
+  const heading = `**${answers.DEMO_NOTICE}**`;
+  const html = await printed([{ id: 'welcome', role: 'assistant', content: 'Welcome text' }, { role: 'user', content: 'How long?' },
+    { role: 'assistant', content: `${heading}\n\n[S1] QA-日本語.pdf, page 2:\n\n\`\`\`text\n${snippet}\n\`\`\``, citations: [citation] },
+    { role: 'user', content: 'Moons of Mars?' }, { role: 'assistant', content: `${heading}\n\nNothing is quoted.`, citations: [] }]);
+  assert.equal(html.split(snippet).length - 1, 1);
+  assert(html.includes(`${snippet}…</blockquote><p class="source"><b>S1</b> <bdi>QA-日本語.pdf</bdi>, page 2</p>`));
+  assert.equal(html.split(`<p class="muted">${answers.DEMO_NOTICE}</p>`).length - 1, 2);
+  assert(html.includes('<p>Nothing is quoted.</p>') && html.includes('<meta charset="utf-8">') && !html.includes('Welcome text'));
+});
+
+test('a blocked print window is reported', async () => {
+  assert.equal(await loadExport({ window: { open: () => null } }).exportChatAsPDF([{ role: 'user', content: 'x' }]), false);
+});
+
 test('file names read as plain text in the Markdown report', () => {
-  const { generateMarkdownReport } = load('../src/lib/export.ts');
+  const { generateMarkdownReport } = loadExport();
   const names = ['日本語 _draft_.pdf', '[x](https://example.test) *a*.pdf', 'my_notes (final).pdf'];
-  const report = generateMarkdownReport([{ role: 'assistant', content: 'Answer', timestamp: 0, citations: [{ label: 'S1', doc_name: names[1], snippet: 's', page_number: 1 }] }],
-    names.map(original_filename => ({ original_filename })));
+  const report = generateMarkdownReport([{ role: 'assistant', content: 'Answer', timestamp: 0, citations: names.map((doc_name, index) => ({ label: `S${index}`, doc_name, snippet: 'First *line*\n# <img src=x>', page_number: 1 })) }]);
   assert(report.includes('日本語 \\_draft\\_.pdf, \\[x\\](https://example.test) \\*a\\*.pdf, my_notes (final).pdf'));
+  // A quotation of several lines stays inside its quotation, as plain text.
+  assert(report.includes('  > "First \\*line\\*\n  > # \\<img src=x\\>"\n'));
   assert(report.includes('**[S1] \\[x\\](https://example.test) \\*a\\*.pdf (Page 1)**'));
 });
 
@@ -135,8 +155,8 @@ test('stale or mismatched references never highlight a guessed substring', () =>
 });
 
 test('exports preserve source labels and provenance instead of renumbering used references', () => {
-  const { generateMarkdownReport } = load('../src/lib/export.ts');
-  const report = generateMarkdownReport([{ role: 'assistant', timestamp: new Date().toISOString(), content: 'Finding [S4].', citations: [{ label: 'S4', doc_name: 'report.pdf', page_number: 2, snippet: 'Evidence', char_start: 10, char_end: 18, chunk_id: 'chunk', kind: 'answer_reference', score: 0 }] }], []);
+  const { generateMarkdownReport } = loadExport();
+  const report = generateMarkdownReport([{ role: 'assistant', timestamp: new Date().toISOString(), content: 'Finding [S4].', citations: [{ label: 'S4', doc_name: 'report.pdf', page_number: 2, snippet: 'Evidence', char_start: 10, char_end: 18, chunk_id: 'chunk', kind: 'answer_reference', score: 0 }] }]);
   assert(report.includes('**[S4] report.pdf'));
   assert(report.includes('10:18; chunk: chunk; reference type: answer_reference'));
   assert(report.includes('Cosine similarity: 0.000'));
@@ -162,10 +182,10 @@ test('errors include only validated request references and tolerate malformed bo
   assert.equal(error.message, `Upload failed. Reference: ${id}.`);
   for (const value of ['private-token', '<script>attack</script>', 'x'.repeat(1000)]) {
     const result = await responseError(new Response('not json', {status:502, headers:{'X-Request-ID':value}}));
-    assert.equal(result.message, 'Request failed (502).');
+    assert.equal(result.message, 'The server could not complete this request (error 502). Try again.');
   }
   const malformed = await responseError(new Response(JSON.stringify({error:{message:{unexpected:true}}}), {status:500}));
-  assert.equal(malformed.message, 'Request failed (500).');
+  assert.equal(malformed.message, 'The server could not complete this request (error 500). Try again.');
 });
 
 test('source tabs wrap and support Home and End without trapping unrelated keys', () => {

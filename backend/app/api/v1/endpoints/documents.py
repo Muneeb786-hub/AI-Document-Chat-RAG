@@ -20,6 +20,7 @@ from app.models.schemas import (
     DocumentCompareRequest,
     DocumentCompareResponse,
 )
+from app.services.ranking_service import tokens
 from app.services.retrieval_service import retrieval_service
 from app.services.document_service import document_service
 
@@ -45,7 +46,7 @@ async def upload_document(
     # 1. Clean the displayed filename and validate extension
     original_filename = display_filename(file.filename or "uploaded_document.pdf")
     if not original_filename.lower().endswith(".pdf"):
-        raise InvalidFileException("Unsupported file type. Only PDF documents are allowed.")
+        raise InvalidFileException("Only PDF files can be added.", {"reason": "extension"})
 
     # 2. Read content & validate file size limit
     try:
@@ -53,16 +54,16 @@ async def upload_document(
         content = await file.read(max_bytes + 1)
     except Exception as exc:
         logger.error("Failed to read uploaded stream (%s).", type(exc).__name__)
-        raise InvalidFileException("Failed to read uploaded file data.")
+        raise InvalidFileException("The file did not arrive completely. Try again.", {"reason": "read"})
 
     max_bytes = settings.MAX_FILE_SIZE_MB * 1024 * 1024
     if len(content) > max_bytes:
         raise InvalidFileException(
-            f"File size ({len(content) / (1024*1024):.1f}MB) exceeds the maximum allowed limit of {settings.MAX_FILE_SIZE_MB}MB."
+            f"This file is larger than the {settings.MAX_FILE_SIZE_MB} MB limit.", {"reason": "size"},
         )
 
     if len(content) == 0:
-        raise InvalidFileException("Uploaded file is empty (0 bytes).")
+        raise InvalidFileException("This file is empty.", {"reason": "empty"})
 
     # 3. Validate binary header magic bytes (%PDF-)
     await asyncio.to_thread(pdf_service.validate_bytes, content)
@@ -238,6 +239,10 @@ async def compare_documents_endpoint(payload: DocumentCompareRequest, question: 
             detail="At least two document IDs are required for cross-document comparison.",
         )
 
+    # Checked here, so that a topic without a searchable word is neither counted nor sent anywhere.
+    if not tokens(payload.comparison_topic):
+        raise HTTPException(422, "Enter a topic to compare, such as how long backups are kept.")
+
     for d_id in payload.document_ids:
         record = document_service.repository.get(d_id)
         if record is None or record.document.status != "ready":
@@ -249,7 +254,7 @@ async def compare_documents_endpoint(payload: DocumentCompareRequest, question: 
     async with question:
         return await rag_service.compare_documents(
             document_ids=payload.document_ids,
-            comparison_topic=payload.comparison_topic or "Key findings and metrics",
+            comparison_topic=payload.comparison_topic,
             top_k_per_doc=payload.top_k_per_doc,
             score_threshold=payload.score_threshold,
         )

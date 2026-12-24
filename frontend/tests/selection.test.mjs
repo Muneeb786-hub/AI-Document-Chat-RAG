@@ -89,7 +89,11 @@ test('comparison is available through its own limit and explained above it', () 
   const blocked = renderList(MAX_COMPARE + 1);
   assert.match(compareButton(blocked), / disabled=""/);
   assert(blocked.includes('Compare supports up to 10 documents. Deselect 1 to compare.'));
-  assert(blocked.includes('11 of 20 selected'));
+  assert(blocked.includes('11 of 25 selected'));
+  assert(blocked.includes('You can ask about up to 20 at a time.'));
+  // A small library is never counted against the limit.
+  const small = renderList(1, 3);
+  assert(small.includes('1 of 3 selected')); assert(!small.includes('20'));
 });
 
 test('unselected documents are marked unavailable only when the selection is full', () => {

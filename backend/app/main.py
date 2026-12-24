@@ -65,7 +65,8 @@ def create_application() -> FastAPI:
     # Custom Exception Handlers
     @application.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
-        logger.error("Application failure (%s) | Path: %s", type(exc).__name__, getattr(request.scope.get("route"), "path", "unmatched"))
+        logger.error("Application failure (%s, %s) | Path: %s", type(exc).__name__, exc.context.get("reason", "unspecified"),
+                     getattr(request.scope.get("route"), "path", "unmatched"))
         return JSONResponse(
             status_code=exc.status_code,
             content={

@@ -2,9 +2,9 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { ErrorText } from '@/components/accounts/forms';
+import { ErrorText, TechnicalDetails } from '@/components/accounts/forms';
 import { FileName } from '@/components/common/FileName';
-import { quotedPassages, type Turn } from '@/lib/answers';
+import { DEMO_NOTICE, demoText, quotedPassages, type Turn } from '@/lib/answers';
 import { saveFeedback } from '@/lib/api';
 import { formatTimeAgo } from '@/lib/utils';
 import type { ChatMessage, Citation } from '@/types/chat';
@@ -46,6 +46,7 @@ function Answer({ message, question, activeCitation, onCitationClick, onAsk, onA
   const [feedbackSaved, setFeedbackSaved] = useState(false);
   const canVote = Boolean(message.feedbackDocumentIds?.length && !message.error && !message.isStreaming);
   const passages = quotedPassages(message);
+  const demo = demoText(message);
   const links = (citations: Citation[]) => citations.map((citation, position) => <SourceLink key={citation.id || position} citation={citation} position={position} active={activeCitation?.id === citation.id} onClick={onCitationClick} />);
 
   const copy = () => navigator.clipboard.writeText(message.content).then(() => {
@@ -75,13 +76,14 @@ function Answer({ message, question, activeCitation, onCitationClick, onAsk, onA
       )}
       {message.followUpFailed && <p className="kind warn">Your earlier questions could not be used, so this searched for your exact words.</p>}
       {message.error && <p className="kind bad">This question was not fully answered.</p>}
+      {demo !== null && <p className="kind">{DEMO_NOTICE}</p>}
       {passages ? <>
-        <p className="kind">Quoted from your documents. No AI answer was generated.</p>
         {passages.map((citation, position) => <div key={citation.id || position} className="passage"><Passage citation={citation} />{links(passages)[position]}</div>)}
       </> : <>
-        <div className="answer"><ReactMarkdown skipHtml disallowedElements={['img']}>{message.content}</ReactMarkdown></div>
+        <div className="answer"><ReactMarkdown skipHtml disallowedElements={['img']}>{demo ?? message.content}</ReactMarkdown></div>
         {message.citations && message.citations.length > 0 && <div role="group" aria-label="Sources" className="sources">{links(message.citations)}</div>}
       </>}
+      <TechnicalDetails references={message.references ?? []} />
       {!message.isStreaming && <div className="after">
         {message.error && onAsk && question && <button type="button" onClick={() => onAsk(question)} className="btn">Ask again</button>}
         {message.content && <button type="button" onClick={() => void copy()} className="btn">{copied ? 'Copied' : 'Copy'}</button>}
@@ -95,7 +97,7 @@ function Answer({ message, question, activeCitation, onCitationClick, onAsk, onA
       <ErrorText>{feedbackError}</ErrorText>
       {message.metrics && !message.isStreaming && <details className="advanced">
         <summary><ChevronRight aria-hidden className="icon" />Advanced</summary>
-        <p className="tiny muted">Asked {formatTimeAgo(message.timestamp).toLowerCase()}.{message.metrics.timeToFirstTokenMs !== undefined && ` First words after ${message.metrics.timeToFirstTokenMs.toLocaleString('en')} ms.`}{message.metrics.durationMs !== undefined && ` Finished after ${message.metrics.durationMs.toLocaleString('en')} ms.`}</p>
+        <p className="tiny muted">Asked {formatTimeAgo(message.timestamp).toLowerCase()}.{message.metrics.timeToFirstTokenMs !== undefined && ` First words after ${message.metrics.timeToFirstTokenMs.toLocaleString('en')} ms.`}{message.metrics.durationMs !== undefined && ` Finished after ${message.metrics.durationMs.toLocaleString('en')} ms.`}{message.metrics.scoreThreshold !== undefined && ` Minimum match ${message.metrics.scoreThreshold.toFixed(2)}.`}</p>
       </details>}
     </div>
   );

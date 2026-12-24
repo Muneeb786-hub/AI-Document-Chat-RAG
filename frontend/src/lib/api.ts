@@ -23,7 +23,7 @@ export function requestReference(response: Response): string {
 export async function responseError(response: Response): Promise<Error> {
   const data = await response.json().catch(() => null);
   const candidate = data?.error?.message ?? data?.detail;
-  const message = typeof candidate === 'string' && candidate.trim() ? candidate : `Request failed (${response.status}).`;
+  const message = typeof candidate === 'string' && candidate.trim() ? candidate : `The server could not complete this request (error ${response.status}). Try again.`;
   // Only display the server's bounded correlation format, never arbitrary header contents.
   return new Error(message + requestReference(response));
 }
@@ -35,7 +35,11 @@ export async function workspaceFetch(path: string, init: RequestInit = {}): Prom
     headers.set('X-Requested-With', 'document-chat');
     if (workspaceId) headers.set('X-Workspace-ID', workspaceId);
   }
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, cache: 'no-store', ...(accountsMode && { credentials: 'include' as const }) });
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, cache: 'no-store', ...(accountsMode && { credentials: 'include' as const }) }).catch(error => {
+    if (init.signal?.aborted) throw error;
+    // The browser's own wording, such as "Failed to fetch", explains nothing.
+    throw new Error('The server could not be reached. Check your connection and try again.');
+  });
   if (accountsMode && response.status === 401 && !/\/auth\/(sign-in|me)$/.test(path)) sessionEnded?.();
   return response;
 }

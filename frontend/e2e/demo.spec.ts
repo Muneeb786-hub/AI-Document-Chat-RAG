@@ -26,7 +26,7 @@ async function signIn(page: Page, account: typeof maya) {
 async function ask(page: Page, question: string) {
   await page.getByRole('textbox', { name: 'Your question' }).fill(question);
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Quoted from your documents. No AI answer was generated.').last()).toBeVisible();
+  await expect(page.getByText('Offline demo. Quotes only, no AI answer.').last()).toBeVisible();
 }
 /** Opt-in, so ordinary runs never rewrite the published pictures. */
 async function picture(page: Page, name: string) {
@@ -55,7 +55,7 @@ test('an admin uploads a PDF, follows an exact citation and reopens the saved co
   await (await chooser).setFiles(own('lyra-remote-work.pdf'));
   await expect(page.getByText('lyra-remote-work.pdf', { exact: true })).toBeVisible();
   await button(page, 'Select all').click();
-  await expect(page.getByText('3 of 20 selected')).toBeVisible();
+  await expect(page.getByText('3 of 3 selected')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Ask a question' })).toBeVisible();
 
   await ask(page, 'How many days are Lyra production backups retained?');

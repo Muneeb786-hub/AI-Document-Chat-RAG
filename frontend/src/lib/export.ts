@@ -1,41 +1,41 @@
+import { DEMO_NOTICE, demoText, quotedPassages, turns } from '@/lib/answers';
 import { ChatMessage, Citation } from '@/types/chat';
 import { DocumentItem } from '@/types/document';
 
-/** File names can hold any character, so they are escaped to read as plain text in the Markdown report. */
+/** File names and quotations can hold any character, so they are escaped to read as plain text in the Markdown report. */
 function markdownText(value: string): string {
   return value.replace(/[\\`*[\]<>&~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '\\$&');
 }
 
-/**
- * Format conversation and grounded citations into a clean Markdown research report.
- */
-export function generateMarkdownReport(
-  messages: ChatMessage[],
-  documents: DocumentItem[]
-): string {
-  const dateStr = new Date().toLocaleString();
-  const docNames = documents.map((d) => markdownText(d.original_filename || d.filename)).join(', ') || 'None';
+const quotedNames = (messages: ChatMessage[]) => [...new Set(messages.flatMap(message => message.citations ?? []).map(citation => citation.doc_name))];
 
-  let md = `# Grounded Document Intelligence Report\n\n`;
-  md += `**Exported At:** ${dateStr}\n`;
-  md += `**Active Document Corpus:** ${docNames}\n`;
-  md += `**Total Messages:** ${messages.length}\n\n`;
+/**
+ * The conversation with its source references as Markdown.
+ */
+export function generateMarkdownReport(messages: ChatMessage[]): string {
+  const dateStr = new Date().toLocaleString();
+  const docNames = quotedNames(messages).map(markdownText).join(', ') || 'None';
+
+  let md = `# Document conversation\n\n`;
+  md += `**Exported:** ${dateStr}\n\n`;
+  md += `**Documents quoted:** ${docNames}\n\n`;
   md += `---\n\n`;
 
   messages.forEach((msg, idx) => {
     const isAssistant = msg.role === 'assistant';
-    const author = isAssistant ? 'Document Assistant' : 'User';
+    const author = isAssistant ? 'Answer' : 'Question';
     const timestamp = new Date(msg.timestamp).toLocaleTimeString();
 
-    md += `### ${idx + 1}. [${author}] - ${timestamp}\n\n`;
+    md += `### ${idx + 1}. ${author}, ${timestamp}\n\n`;
     if (msg.searchedFor) md += `**Searched for:** ${msg.searchedFor}\n\n`;
     md += `${msg.content}\n\n`;
 
     if (msg.citations && msg.citations.length > 0) {
-      md += `#### Retrieved Source References:\n`;
+      md += `#### Sources\n\n`;
       msg.citations.forEach((c: Citation, cIdx: number) => {
         md += `- **[${c.label || cIdx + 1}] ${markdownText(c.doc_name)} (Page ${c.page_number})**\n`;
-        md += `  > "${c.snippet}"\n`;
+        // Every line is marked, so a quotation of several lines stays one quotation.
+        md += `${markdownText(`"${c.snippet}"`).split('\n').map(line => `  > ${line}`).join('\n')}\n\n`;
         if (c.char_start !== undefined && c.char_end !== undefined) {
           md += `  Extracted-page characters: ${c.char_start}:${c.char_end}; chunk: ${c.chunk_id}; reference type: ${c.kind}\n`;
         }
@@ -70,10 +70,10 @@ export function downloadFile(content: string, filename: string, mimeType: string
 /**
  * Export conversation as a Markdown file (.md).
  */
-export function exportChatAsMarkdown(messages: ChatMessage[], documents: DocumentItem[]): void {
+export function exportChatAsMarkdown(messages: ChatMessage[]): void {
   if (messages.length === 0) return;
-  const mdContent = generateMarkdownReport(messages, documents);
-  const filename = `rag-research-report-${new Date().toISOString().slice(0, 10)}.md`;
+  const mdContent = generateMarkdownReport(messages);
+  const filename = `document-conversation-${new Date().toISOString().slice(0, 10)}.md`;
   downloadFile(mdContent, filename, 'text/markdown;charset=utf-8');
 }
 
@@ -104,101 +104,70 @@ export function exportChatAsJSON(messages: ChatMessage[], documents: DocumentIte
   };
 
   const jsonString = JSON.stringify(exportData, null, 2);
-  const filename = `rag-conversation-${new Date().toISOString().slice(0, 10)}.json`;
+  const filename = `document-conversation-${new Date().toISOString().slice(0, 10)}.json`;
   downloadFile(jsonString, filename, 'application/json;charset=utf-8');
 }
 
-/**
- * Trigger styled print preview dialog to save as PDF.
- */
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export async function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem[]): Promise<void> {
-  if (messages.length === 0) return;
+// The light theme of globals.css, for paper: one accent color, and space instead of boxes.
+const PRINT_STYLE = `
+  @page{margin:18mm 16mm}
+  :root{color-scheme:light}
+  body{max-width:640px;margin:32px auto;padding:0 16px;background:#fff;color:#1c1c1a;overflow-wrap:anywhere;
+    font:400 11pt/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Hiragino Sans","Yu Gothic UI","Noto Sans",sans-serif}
+  @media print{body{max-width:none;margin:0;padding:0}}
+  h1{margin:0;font-size:18pt;line-height:1.3;font-weight:600}
+  h2{margin:0;font-size:13pt;line-height:1.4;font-weight:600;white-space:pre-wrap;break-after:avoid}
+  p{margin:8pt 0}
+  .muted{margin:4pt 0 0;color:#62625e;font-size:9.5pt;line-height:1.45}
+  .turn{margin-top:20pt;padding-top:16pt;border-top:1px solid #e4e4e1}
+  .passage{margin-top:14pt;break-inside:avoid}
+  blockquote{margin:0;white-space:pre-wrap}
+  .source{margin:4pt 0 0;color:#0c6069;font-size:9.5pt}
+  .source b{font-weight:600}
+  .content p{white-space:pre-wrap}
+  .content pre{margin:8pt 0;font:inherit;white-space:pre-wrap}
+`;
 
-  const docNames = documents.map((d) => d.original_filename || d.filename).join(', ') || 'All Documents';
-  const dateStr = new Date().toLocaleString();
+function printedSource(citation: Citation, position: number): string {
+  return `<div class="passage"><blockquote dir="auto">${citation.truncated_before ? '…' : ''}${escapeHtml(citation.snippet)}${citation.truncated_after ? '…' : ''}</blockquote>`
+    + `<p class="source"><b>${escapeHtml(citation.label || `S${position + 1}`)}</b> <bdi>${escapeHtml(citation.doc_name)}</bdi>, page ${escapeHtml(String(citation.page_number))}</p></div>`;
+}
 
+function printedAnswer(answer: ChatMessage, markdownToHtml: (text: string) => string): string {
+  const passages = quotedPassages(answer);
+  const demo = demoText(answer);
+  return [
+    answer.searchedFor && `<p class="muted">Searched for: ${escapeHtml(answer.searchedFor)}</p>`,
+    answer.error && '<p class="muted">This question was not fully answered.</p>',
+    demo !== null && `<p class="muted">${DEMO_NOTICE}</p>`,
+    // An answer made only of passages prints each one once, above its source.
+    !passages && `<div class="content" dir="auto">${markdownToHtml(demo ?? answer.content)}</div>`,
+    ...(answer.citations ?? []).map(printedSource),
+  ].filter(Boolean).join('');
+}
+
+/** Opens the conversation in a window of its own and prints it. False if the browser blocked that window. */
+export async function exportChatAsPDF(messages: ChatMessage[]): Promise<boolean> {
   const printWindow = window.open('', '_blank');
-  if (!printWindow) return;
+  if (!printWindow) return false;
   printWindow.opener = null;
   // Loaded after the window opens, because browsers block a window that does not open directly on the click.
   const { markdownToHtml } = await import('./printMarkdown');
-
-  let html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <title>Document Chat Intelligence Report</title>
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-        <style>
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            color: #1e293b;
-            line-height: 1.6;
-            margin: 40px;
-          }
-          h1 { color: #0f172a; font-size: 24px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; }
-          .meta { font-size: 12px; color: #64748b; margin-bottom: 24px; }
-          .message { margin-bottom: 24px; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; page-break-inside: avoid; }
-          .assistant { background: #f8fafc; border-left: 4px solid #6366f1; }
-          .user { background: #ffffff; border-left: 4px solid #94a3b8; }
-          .author { font-size: 13px; font-weight: bold; margin-bottom: 6px; }
-          .content { font-size: 14px; overflow-wrap: anywhere; }
-          .content p { margin: 8px 0; white-space: pre-wrap; }
-          .content pre { margin: 8px 0; padding: 8px 10px; background: #f1f5f9; border-radius: 4px; font-size: 13px; white-space: pre-wrap; }
-          .citations { margin-top: 12px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-size: 12px; }
-          .citation-item { margin-top: 6px; padding: 6px 10px; background: #e0e7ff; border-radius: 4px; color: #3730a3; }
-        </style>
-      </head>
-      <body>
-        <h1>Document Chat Intelligence Report</h1>
-        <div class="meta">
-          <strong>Generated:</strong> ${dateStr} |
-          <strong>Corpus:</strong> ${escapeHtml(docNames)} |
-          <strong>Total Exchanges:</strong> ${messages.length}
-        </div>
-  `;
-
-  messages.forEach((msg, idx) => {
-    const isAssistant = msg.role === 'assistant';
-    const author = isAssistant ? 'Document Assistant' : 'User';
-    const cls = isAssistant ? 'assistant' : 'user';
-
-    html += `
-      <div class="message ${cls}">
-        <div class="author">${author} (#${idx + 1})</div>
-        ${msg.searchedFor ? `<div class="meta">Searched for: ${escapeHtml(msg.searchedFor)}</div>` : ''}
-        <div class="content">${markdownToHtml(msg.content)}</div>
-    `;
-
-    if (msg.citations && msg.citations.length > 0) {
-      html += `<div class="citations"><strong>Retrieved Sources:</strong>`;
-      msg.citations.forEach((c, cIdx) => {
-        html += `
-          <div class="citation-item">
-            [${escapeHtml(c.label || String(cIdx + 1))}] <strong>${escapeHtml(c.doc_name)}</strong> — Page ${escapeHtml(String(c.page_number))}: <em>"${escapeHtml(c.snippet)}"</em>
-          </div>
-        `;
-      });
-      html += `</div>`;
-    }
-
-    html += `</div>`;
-  });
-
-  html += `
-      </body>
-    </html>
-  `;
+  const names = quotedNames(messages);
+  const body = turns(messages).map(({ question, answer }) => `<section class="turn">${question ? `<h2 dir="auto">${escapeHtml(question.content)}</h2>` : ''}${answer ? printedAnswer(answer, markdownToHtml) : ''}</section>`).join('');
 
   printWindow.document.open();
-  printWindow.document.write(html);
+  printWindow.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Document conversation</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${PRINT_STYLE}</style></head>
+    <body><h1>Document conversation</h1><p class="muted">Printed ${escapeHtml(new Date().toLocaleString())}.${names.length ? ` Documents quoted: ${escapeHtml(names.join(', '))}.` : ''}</p>${body}</body></html>`);
   printWindow.document.close();
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
   }, 300);
+  return true;
 }

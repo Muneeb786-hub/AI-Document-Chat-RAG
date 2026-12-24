@@ -62,7 +62,7 @@ class OpenAIEmbeddingService(BaseEmbeddingService):
             raise
         except Exception as exc:
             logger.error("Embedding request failed (%s).", type(exc).__name__)
-            raise LLMServiceException("Embedding generation failed. The operation was not completed.") from exc
+            raise LLMServiceException("The AI service could not process this text. Try again.") from exc
 
     async def embed_query(self, query: str) -> List[float]:
         return (await self.embed_texts([query]))[0]

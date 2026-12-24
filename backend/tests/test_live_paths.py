@@ -26,7 +26,7 @@ async def test_comparison_returns_its_passages_without_asking_a_provider(world, 
     result = reply.json()
     details = result['comparison_matrix'][0]['document_details']
     assert '30 days' in details[docs[0]] and '14 days' in details[docs[1]]
-    assert 'no AI summary was requested' in result['summary'] and 'Demo mode' not in result['summary']
+    assert 'no AI summary was requested' in result['summary'] and 'Offline demo' not in result['summary']
     assert [(source['doc_id'], source['label'], source['kind']) for source in result['citations']] == [
         (docs[0], 'S1', 'quoted_excerpt'), (docs[1], 'S2', 'quoted_excerpt')]
     assert provider.calls == 0 and await used(world.rae, world.a) == 1

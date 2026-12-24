@@ -93,8 +93,10 @@ export function DocumentsPanel({ library, place, canWrite, problem, onDismissPro
         {problem && <div className="problem whitespace-pre-line"><ErrorText>{problem}</ErrorText><button type="button" onClick={() => { heading.current?.focus(); onDismissProblem(); }} aria-label="Dismiss message" className="btn text">Dismiss</button></div>}
         {documents.length > 3 && <div className="find"><Search aria-hidden className="icon" />
           <input type="search" aria-label="Filter documents by name" placeholder="Filter documents" value={query} onChange={event => setQuery(event.target.value)} /></div>}
-        {documents.length > 0 && <div className="r count"><span>{count} of {MAX_SELECTED_DOCUMENTS} selected</span>
+        {documents.length > 0 && <div className="r count"><span>{count} of {documents.length} selected</span>
           <span className="acts"><button type="button" onClick={library.selectAllDocuments} className="btn text">Select all</button><button type="button" onClick={library.clearDocumentSelection} className="btn text">Clear</button></span></div>}
+        {/* The limit matters only to a library that is larger than it. */}
+        {documents.length > MAX_SELECTED_DOCUMENTS && !selectionNotice && <p className="tiny muted">You can ask about up to {MAX_SELECTED_DOCUMENTS} at a time.</p>}
         {/* Kept mounted so screen readers announce changes. */}
         <p role="status" className={selectionNotice ? 'tiny warn name' : 'sr'}>{selectionNotice}</p>
       </div>

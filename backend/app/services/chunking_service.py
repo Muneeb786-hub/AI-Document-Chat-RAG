@@ -58,7 +58,7 @@ class ChunkingService:
         for page in pages:
             for local_index, (start, end) in enumerate(self.split_spans(page.text, self.chunk_size, self.chunk_overlap)):
                 if len(chunks) >= settings.MAX_DOCUMENT_CHUNKS:
-                    raise DocumentProcessingException('Document exceeds the maximum supported chunk count. Reduce overlap or increase chunk size.')
+                    raise DocumentProcessingException('This PDF contains more text than can be added. Split it into smaller files.', {'reason': 'chunks'})
                 chunks.append(DocumentChunk(
                     chunk_id=f'{doc_id}_p{page.page_number}_c{local_index}', doc_id=doc_id, doc_name=doc_name,
                     chunk_index=len(chunks), page_number=page.page_number, content=page.text[start:end],

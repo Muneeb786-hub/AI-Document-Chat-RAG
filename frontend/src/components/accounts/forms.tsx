@@ -1,6 +1,8 @@
 'use client';
+import { ChevronRight } from 'lucide-react';
 import { FormEvent, ReactNode, useId, useState } from 'react';
 import { PASSWORD_MAX, passwordProblem } from '@/lib/accounts';
+import { splitReferences } from '@/lib/errors';
 
 export function Card({ title, children }: { title: string; children: ReactNode }) {
   return <main className="gate"><div><h1>{title}</h1>{children}</div></main>;
@@ -17,8 +19,20 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
   );
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
-  return children ? <p role="alert" className="small bad name">{children}</p> : null;
+/** Request IDs, kept out of the message and opened only when someone needs them. */
+export function TechnicalDetails({ references }: { references: string[] }) {
+  return references.length > 0 && (
+    <details className="tech">
+      <summary><ChevronRight aria-hidden className="icon" />Technical details</summary>
+      {references.map(reference => <p key={reference} className="tiny muted name">Reference: {reference}</p>)}
+    </details>
+  );
+}
+
+export function ErrorText({ children }: { children: string | null | undefined }) {
+  if (!children) return null;
+  const { message, references } = splitReferences(children);
+  return <><p role="alert" className="small bad name">{message}</p><TechnicalDetails references={references} /></>;
 }
 
 /** Runs one form action at a time and keeps its error. */

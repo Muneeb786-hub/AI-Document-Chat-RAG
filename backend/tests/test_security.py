@@ -189,7 +189,8 @@ async def test_security_headers_and_malicious_upload_rejection():
         files = {"file": ("malicious.pdf", io.BytesIO(fake_content), "application/pdf")}
         upload_res = await client.post(f"{settings.API_V1_STR}/documents/upload", files=files)
         assert upload_res.status_code == 400
-        assert "binary signature" in upload_res.json()["error"]["message"]
+        assert upload_res.json()["error"]["message"] == "This file is not a valid PDF."
+        assert upload_res.json()["error"]["context"] == {"reason": "signature"}
 
         # 3. Verify Prompt Injection Block on Chat Endpoint
         attack_payload = {
@@ -250,9 +251,9 @@ def test_script_marker_inside_image_data_is_accepted():
 ])
 def test_active_content_is_refused_in_plain_and_compressed_objects(action, use_objstms, form):
     content = pdf_with(action, use_objstms, form)
-    with pytest.raises(InvalidFileException, match='active scripting'):
+    with pytest.raises(InvalidFileException, match='scripts or other active content'):
         pdf_service.validate_bytes(content)
-    with pytest.raises(InvalidFileException, match='active scripting'):
+    with pytest.raises(InvalidFileException, match='scripts or other active content'):
         pdf_service.extract_text_from_bytes(content)
 
 

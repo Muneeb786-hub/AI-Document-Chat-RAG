@@ -22,6 +22,9 @@ from app.services.pdf_service import pdf_service
 from app.services.vector_store import vector_store
 
 
+NOT_INDEXED = 'This document was not added completely. Retry indexing or delete it.'
+
+
 async def durable_io(function, *args, **kwargs):
     """Wait for a mutating thread before allowing cancellation cleanup to race with it."""
     task = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
@@ -150,11 +153,11 @@ class DocumentService:
         pages, metadata = await durable_io(self.parser.extract_text_from_bytes, content, filename=document.original_filename)
         chunks = await durable_io(self.chunker.chunk_extracted_pages, doc_id, document.original_filename, pages)
         if not chunks:
-            raise DocumentProcessingException('Document contains no searchable text. Scanned PDFs require OCR.')
+            raise DocumentProcessingException('No searchable text was found. A scanned PDF needs text recognition (OCR) first.', {'reason': 'no_text'})
         embeddings = await self.embeddings.embed_texts([chunk.content for chunk in chunks])
         await durable_io(self.vectors.add_chunks, chunks, embeddings)
         if await durable_io(self.vectors.count_document_chunks, doc_id) != len(chunks):
-            raise DocumentProcessingException('Document indexing did not complete.')
+            raise DocumentProcessingException('This document could not be indexed. Try again.', {'reason': 'index_count'})
         ready = document.model_copy(update={
             'status': 'ready', 'error_message': None, 'can_retry': False, 'searchable': True,
             'index_id': self.vectors.COLLECTION_NAME,
@@ -179,9 +182,9 @@ class DocumentService:
                 await durable_io(self._write_source, document, content)
                 return await self._index_source(doc_id)
             except BaseException as exc:
-                await asyncio.shield(self._failed_ingestion(doc_id, 'Ingestion failed or was interrupted. Retry ingestion or delete this document.'))
+                await asyncio.shield(self._failed_ingestion(doc_id, NOT_INDEXED))
                 if isinstance(exc, OSError):
-                    raise DocumentStorageException("The source file could not be stored. Retry ingestion or delete the failed document.") from exc
+                    raise DocumentStorageException("The file could not be stored. Retry indexing or delete the document.") from exc
                 raise
 
     @measured('retry')
@@ -206,9 +209,9 @@ class DocumentService:
                 self.repository.update(processing, expected={'processing'}, index_name=self.vectors.COLLECTION_NAME)
                 return await self._index_source(doc_id)
             except BaseException as exc:
-                await asyncio.shield(self._failed_ingestion(doc_id, 'Ingestion failed or was interrupted. Retry ingestion or delete this document.'))
+                await asyncio.shield(self._failed_ingestion(doc_id, NOT_INDEXED))
                 if isinstance(exc, OSError):
-                    raise DocumentStorageException("The source file could not be stored. Retry ingestion or delete the failed document.") from exc
+                    raise DocumentStorageException("The file could not be stored. Retry indexing or delete the document.") from exc
                 raise
 
     @measured('deletion')
@@ -259,7 +262,7 @@ class DocumentService:
             raise HTTPException(409, 'Document is not ready for source inspection.')
         chunks = await durable_io(self.vectors.get_chunks_by_document, doc_id, collection_name=record.index_name)
         if len(chunks) != record.document.chunk_count:
-            raise DocumentProcessingException('The document index is incomplete. Retry ingestion to rebuild it.')
+            raise DocumentProcessingException('The index of this document is incomplete. Rebuild it to read the source text.')
         # A concurrent deletion must not leak stale chunks after the query finishes.
         current = self.repository.get(doc_id)
         if current is None or current.document.status != 'ready':
@@ -285,7 +288,7 @@ class DocumentService:
                 except Exception as exc:
                     logger.warning('Deletion recovery pending for %s (%s).', doc_id, type(exc).__name__)
             elif record.document.status == 'processing' or (record.document.status == 'error' and record.cleanup_pending):
-                await self._failed_ingestion(doc_id, 'Ingestion was interrupted. Retry ingestion or delete this document.')
+                await self._failed_ingestion(doc_id, NOT_INDEXED)
             elif record.document.status == 'error':
                 available = await durable_io(self._source_available, record.document)
                 if available != record.document.can_retry:
@@ -300,7 +303,7 @@ class DocumentService:
                 if not source_ok or count != record.document.chunk_count:
                     failed = record.document.model_copy(update={'status': 'error', 'searchable': False})
                     self.repository.update(failed, expected={'ready'}, cleanup_pending=True)
-                    await self._failed_ingestion(doc_id, 'Source or index integrity check failed. Retry ingestion or delete this document.')
+                    await self._failed_ingestion(doc_id, 'The stored file or its index has changed. Retry indexing or delete this document.')
 
     async def _report_orphans(self):
         """Vectors without a record stay quarantined: nobody can tell which workspace they belong to."""
@@ -343,11 +346,11 @@ class DocumentService:
                         document.summary = 'Recovered from existing source file and compatible P0 vector index.'
                         self.repository.update(document, expected={'processing'}, cleanup_pending=False)
                 if document.status != 'ready':
-                    await self._failed_ingestion(doc_id, 'Existing source and index could not be verified. Retry ingestion or delete this document.')
+                    await self._failed_ingestion(doc_id, 'The stored file and its index could not be matched. Retry indexing or delete this document.')
             except (ValueError, OSError, InvalidFileException, DocumentProcessingException) as exc:
                 logger.warning('Unverified P0 document %s (%s).', doc_id, type(exc).__name__)
                 if self.repository.get(doc_id) is not None:
-                    await self._failed_ingestion(doc_id, 'Existing source and index could not be verified. Retry ingestion or delete this document.')
+                    await self._failed_ingestion(doc_id, 'The stored file and its index could not be matched. Retry indexing or delete this document.')
 
 
 document_service = DocumentService(document_repository, settings.UPLOAD_DIRECTORY)

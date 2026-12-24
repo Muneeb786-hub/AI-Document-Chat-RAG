@@ -13,8 +13,9 @@ function Slider({ label, hint, value, text, ...input }: { label: string; hint: s
   );
 }
 
-export function PreferencesSection({ draft, onDraft, onApply }: { draft: RAGSettings; onDraft: (settings: RAGSettings) => void; onApply: () => void }) {
+export function PreferencesSection({ applied, draft, onDraft, onApply }: { applied: RAGSettings; draft: RAGSettings; onDraft: (settings: RAGSettings) => void; onApply: () => void }) {
   const theme = useTheme();
+  const changed = draft.topK !== applied.topK || draft.scoreThreshold !== applied.scoreThreshold || draft.temperature !== applied.temperature;
   return <>
     <section aria-labelledby="search-heading" className="part first">
       <h3 id="search-heading">Search</h3>
@@ -26,6 +27,7 @@ export function PreferencesSection({ draft, onDraft, onApply }: { draft: RAGSett
           value={draft.scoreThreshold} text={draft.scoreThreshold.toFixed(2)} onChange={event => onDraft({ ...draft, scoreThreshold: Number(event.target.value) })} />
         <Slider label="Wording variation" hint="Live answers only. A low value does not guarantee accuracy." min={0} max={1} step={0.05}
           value={draft.temperature} text={draft.temperature.toFixed(2)} onChange={event => onDraft({ ...draft, temperature: Number(event.target.value) })} />
+        <p role="status" className="small mt-4">{changed && 'Not used yet. Choose Apply to search with these values.'}</p>
         <div className="actions mt-4">
           <button className="btn primary">Apply</button>
           <button type="button" onClick={() => onDraft(DEFAULT_RAG_SETTINGS)} className="btn">Reset to defaults</button>

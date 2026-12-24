@@ -2,6 +2,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { ChatMessage, Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
 import { questionHeaders, responseError, workspaceFetch, requestReference } from '@/lib/api';
+import { splitReferences } from '@/lib/errors';
 import { readSSE } from '@/lib/sse';
 import { SavedConversation, savedMessages } from '@/lib/conversations';
 
@@ -67,12 +68,12 @@ export function useChatStream(selectedDocIds: string[], settings: RAGSettings = 
         if (Array.isArray(event.citations)) update({ citations: event.citations });
       }
       if (!completed) throw new Error('The response was interrupted. Please retry.');
-      update({ ...(savedId && { id: savedId }), isStreaming: false, feedbackDocumentIds:[...selectedDocIds], metrics: { durationMs: Math.round(performance.now() - start), ...(firstToken === undefined ? {} : { timeToFirstTokenMs: Math.round(firstToken - start) }) } });
+      update({ ...(savedId && { id: savedId }), isStreaming: false, feedbackDocumentIds:[...selectedDocIds], metrics: { scoreThreshold: settings.scoreThreshold, durationMs: Math.round(performance.now() - start), ...(firstToken === undefined ? {} : { timeToFirstTokenMs: Math.round(firstToken - start) }) } });
     } catch (err) {
       const stopped = controller.signal.aborted;
       const message = err instanceof Error ? err.message : 'The request failed.';
-      const detail = stopped ? 'Response stopped.' : message + (reference && !message.endsWith(reference) ? reference : '');
-      update({ content: text ? `${text}\n\n**${detail}**` : detail, isStreaming: false, error: !stopped, citations: [], metrics: undefined });
+      const { message: detail, references } = splitReferences(stopped ? 'Response stopped.' : message + (reference && !message.endsWith(reference) ? reference : ''));
+      update({ content: text ? `${text}\n\n**${detail}**` : detail, isStreaming: false, error: !stopped, references, citations: [], metrics: undefined });
     } finally {
       if (abortRef.current === controller) { abortRef.current = null; setIsStreaming(false); }
     }
