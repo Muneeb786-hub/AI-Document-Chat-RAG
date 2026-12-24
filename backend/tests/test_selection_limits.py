@@ -18,7 +18,7 @@ def test_published_limits_are_unchanged():
     ('POST', '/chat/query', {'query': 'backups'}, MAX_SELECTED_DOCUMENTS, 200),
     ('POST', '/chat/stream', {'query': 'backups'}, MAX_SELECTED_DOCUMENTS, 200),
     ('POST', '/chat/extract', {'query': 'backups'}, MAX_SELECTED_DOCUMENTS, 409),
-    ('POST', '/documents/compare', {}, MAX_COMPARED_DOCUMENTS, 404),
+    ('POST', '/documents/compare', {'comparison_topic': 'backups'}, MAX_COMPARED_DOCUMENTS, 404),
     ('PUT', f'/feedback/{uuid4()}', {'rating': 'up', 'answer_sha256': 'a' * 64}, MAX_SELECTED_DOCUMENTS, 404),
 ])
 async def test_limit_is_accepted_and_one_more_is_rejected(method, path, body, limit, accepted):

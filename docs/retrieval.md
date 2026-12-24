@@ -58,6 +58,20 @@ scores are excluded; threshold rejection never falls back to an irrelevant match
 should be reviewed because the old distance rescaling overstated similarity. A retrieval score is
 not an answer confidence or a probability of correctness.
 
+### Unrelated questions
+
+The minimum match alone decides whether an unrelated question gets passages. The same question, documents and minimum match always
+give the same result. In demo mode the score only measures shared words, common ones included. Measured on the guided demo's Lyra documents:
+
+| Question | Best score | Minimum match 0 (default) | 0.05 | 0.30 | 0.35 and up |
+| --- | --- | --- | --- | --- | --- |
+| How many moons does Mars have? | 0.00 | Closest 4 passages | Nothing quoted | Nothing quoted | Nothing quoted |
+| What is the capital of Mars? | 0.33, from "is", "the" and "of" | Closest 4 passages | 4 passages | 1 passage | Nothing quoted |
+| How many days are Lyra production backups retained? | 0.58 | The right passage first | The same | The same | The same, up to 0.55 |
+
+At 0 nothing is left out, as **Settings** says, so unrelated passages are expected there. No single value separates related from unrelated
+questions, so the default stays at 0 and the page explains it. **Advanced** below a new answer shows the minimum match it used.
+
 ### Ranking
 
 After vector search, the service reranks a bounded pool of up to four times the requested result
@@ -100,7 +114,8 @@ The stream initially clears citations and publishes final citations only after g
 reference validation complete. A partial/provider/validation failure emits an error and no success
 terminator. The frontend clears citations on failure.
 
-Demo mode returns literal fenced excerpts tagged `quoted_excerpt`, without generation. Structured
+Demo mode returns literal fenced excerpts tagged `quoted_excerpt`, without generation. The same one-line notice starts every demo answer,
+also when no passage reached the minimum match. Structured
 extraction returns `retrieved_context` references; these are context provenance, not per-field proof.
 
 Reference validation establishes which supplied excerpt a label identifies. It does **not** establish

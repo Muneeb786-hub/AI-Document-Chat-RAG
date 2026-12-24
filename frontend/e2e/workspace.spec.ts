@@ -95,7 +95,12 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
       body:'data: {"token":"Partial answer"}\n\ndata: {"error":{"message":"Synthetic interruption."}}\n\n'}));
     await input.fill('Trigger the synthetic failure'); await input.press('Enter');
     const alert = page.getByRole('alert').filter({hasText:'Synthetic interruption.'});
-    await expect(alert).toContainText(`Reference: ${reference}`);
+    // The request ID stays out of the message until someone asks for it.
+    const requestId = alert.getByText(`Reference: ${reference}`);
+    await expect(alert).toBeVisible();
+    await expect(requestId).toBeHidden();
+    await alert.getByText('Technical details').click();
+    await expect(requestId).toBeVisible();
     await expect(alert.getByRole('button',{name:/^S\d /})).toHaveCount(0);
     await expect(page.getByRole('status').filter({hasText:'Response failed.'})).toHaveCount(1);
     // Failed stream must permit a subsequent request, not remain stuck in streaming state.
@@ -134,9 +139,9 @@ test('same-named documents stay separate in the evidence comparison table', asyn
     await page.getByRole('button',{name:'Compare 2 documents',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Compare documents',exact:true});
     const regions=ids.map(id=>dialog.locator('section').filter({hasText:id}));
-    for (const region of regions) await expect(region.getByRole('heading',{name:'operations.pdf',exact:true})).toBeVisible();
     await dialog.getByLabel('Topic').fill('production backups retained days');
     await dialog.getByRole('button',{name:'Compare',exact:true}).click();
+    for (const region of regions) await expect(region.getByRole('heading',{name:'operations.pdf',exact:true})).toBeVisible();
     // Each document shows its own passage and never the other one's.
     await expect(regions[0]).toContainText('30 days'); await expect(regions[0]).not.toContainText('14 days');
     await expect(regions[1]).toContainText('14 days'); await expect(regions[1]).not.toContainText('30 days');
@@ -161,7 +166,7 @@ test('selection limits are explained and never produce an oversized request', as
   await page.getByRole('button',{name:'Open workspace',exact:true}).click();
   await openDocuments(page);
   await page.getByRole('button',{name:'Select all',exact:true}).click();
-  await expect(page.getByText('20 of 20 selected',{exact:true})).toBeVisible();
+  await expect(page.getByText('20 of 22 selected',{exact:true})).toBeVisible();
   await expect(page.getByRole('status').filter({hasText:'Selected 20 of 22 searchable documents.'})).toBeVisible();
   const compare=page.getByRole('button',{name:/^Compare \d+ documents/});
   await expect(compare).toBeDisabled();
@@ -169,7 +174,7 @@ test('selection limits are explained and never produce an oversized request', as
   // Playwright waits for aria-disabled controls to be enabled; a person can still choose this one and is told why.
   await page.getByText('limit-21.pdf',{exact:true}).click({force:true});
   await expect(page.getByRole('status').filter({hasText:'You can select up to 20 documents.'})).toBeVisible();
-  await expect(page.getByText('20 of 20 selected',{exact:true})).toBeVisible();
+  await expect(page.getByText('20 of 22 selected',{exact:true})).toBeVisible();
   await closeDocuments(page);
   const input=page.getByRole('textbox');
   await input.fill('Synthetic question'); await input.press('Enter');
@@ -177,7 +182,7 @@ test('selection limits are explained and never produce an oversized request', as
   expect(sent).toHaveLength(1); expect(new Set(sent[0]).size).toBe(20);
   await openDocuments(page);
   for (let i=10;i<20;i++) await page.getByText(`limit-${i}.pdf`,{exact:true}).click();
-  await expect(page.getByText('10 of 20 selected',{exact:true})).toBeVisible();
+  await expect(page.getByText('10 of 22 selected',{exact:true})).toBeVisible();
   await expect(compare).toBeEnabled();
 });
 
@@ -205,16 +210,25 @@ test('several dropped PDFs are all added, compared with an ordinary question, an
       return transfer;
     }, files);
     await page.getByRole('button', { name: 'Add PDFs', exact: true }).dispatchEvent('drop', { dataTransfer: dropped });
-    await expect(page.getByRole('alert').filter({ hasText: 'notes.txt: Only PDF documents are supported' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'notes.txt: Only PDF files can be added.' })).toBeVisible();
     for (const name of ['lyra-handbook.pdf', 'orion-handbook.pdf']) await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Uploading and indexing…')).toHaveCount(0);
     await expect.poll(() => ids.length).toBe(2);
 
     await page.getByRole('button', { name: 'Compare 2 documents', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Compare documents', exact: true });
-    await expect(dialog.getByRole('region', { name: 'lyra-handbook.pdf', exact: true })).toBeVisible();
-    await dialog.getByLabel('Topic').fill('How long are backups kept?');
-    await dialog.getByRole('button', { name: 'Compare', exact: true }).click();
+    // Nothing is searched before the person says what to compare.
+    const topic = dialog.getByLabel('Topic'), start = dialog.getByRole('button', { name: 'Compare', exact: true });
+    await expect(topic).toBeFocused();
+    await expect(topic).toHaveValue('');
+    await topic.fill('  ?! ');
+    await expect(start).toBeDisabled();
+    await topic.fill('how is the');
+    await start.click();
+    await expect(dialog.getByRole('alert')).toHaveText('Enter a topic to compare, such as how long backups are kept.');
+    await expect(dialog.getByRole('region', { name: 'lyra-handbook.pdf', exact: true })).toHaveCount(0);
+    await topic.fill('How long are backups kept?');
+    await topic.press('Enter');
     await expect(dialog.getByRole('region', { name: 'lyra-handbook.pdf', exact: true })).toContainText('kept for 30 days');
     await expect(dialog.getByRole('region', { name: 'orion-handbook.pdf', exact: true })).toContainText('kept for 14 days');
     await page.keyboard.press('Escape');
@@ -315,13 +329,21 @@ test('a readable name, a reachable delete question, a printable answer and one t
     await page.getByRole('textbox').fill('How long are Lyra production backups retained?');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: `S1 ${name} page 1`, exact: true })).toBeVisible();
+    // The same question again, now with a minimum match that nothing can reach.
+    await openSettings(page, 'Preferences');
+    await page.getByRole('slider', { name: 'Minimum match' }).fill('0.8');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await page.getByRole('textbox').fill('How many moons does Mars have?');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('No passage in the selected documents reached the minimum match, so nothing is quoted.')).toBeVisible();
+    await expect(page.getByText('Offline demo. Quotes only, no AI answer.', { exact: true })).toHaveCount(2);
     await page.getByRole('button', { name: 'Export', exact: true }).click();
     const opened = page.waitForEvent('popup');
     await page.getByRole('menuitem', { name: 'Print or save as PDF', exact: true }).click();
     const report = await opened;
-    await expect(report.locator('strong', { hasText: 'Demo mode' })).toBeVisible();
-    await expect(report.locator('pre')).toHaveText('Lyra production backups are retained for 30 days.');
-    await expect(report.locator('body')).toContainText(name);
+    await expect(report.getByText('Offline demo. Quotes only, no AI answer.', { exact: true })).toHaveCount(2);
+    await expect(report.locator('blockquote')).toHaveText('Lyra production backups are retained for 30 days.');
+    await expect(report.locator('.source')).toHaveText(`S1 ${name}, page 1`);
     await expect(report.locator('body')).not.toContainText(/\*\*|```/);
     await expect(report.locator('a,img,script')).toHaveCount(0);
   } finally { await request.delete(`${api}/documents/${document.id}`, { headers }); }

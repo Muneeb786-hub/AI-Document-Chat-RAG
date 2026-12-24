@@ -106,13 +106,15 @@ class RAGService:
         """Convert retrieved document chunks into clean frontend citation pills."""
         return citation_service.generate_grounded_citations(chunks, query=query)
 
-    DEMO_HEADING = "**Demo mode — retrieved excerpts only; no AI answer was generated.**"
+    # frontend/src/lib/answers.ts shows this first line as a notice; a test keeps the two equal.
+    DEMO_HEADING = "**Offline demo. Quotes only, no AI answer.**"
+    DEMO_NO_MATCH = "No passage in the selected documents reached the minimum match, so nothing is quoted."
     COMPARISON_HEADING = "**Retrieved excerpts only; no AI summary was requested.**"
     NO_EVIDENCE = "The provided document(s) do not contain sufficient information to answer this question."
 
     def quoted_excerpts(self, sources: List[ChatCitation], heading: str) -> str:
         if not sources:
-            return heading + "\n\n" + self.NO_EVIDENCE
+            return heading + "\n\n" + self.DEMO_NO_MATCH
         blocks = []
         for source in sources:
             # Quote source text as code so source-supplied Markdown cannot masquerade as answer references.
@@ -267,7 +269,7 @@ class RAGService:
     async def compare_documents(
         self,
         document_ids: List[str],
-        comparison_topic: str = "Key findings, methodology, and quantitative performance metrics",
+        comparison_topic: str,
         top_k_per_doc: int = 3,
         score_threshold: Optional[float] = None,
     ) -> DocumentCompareResponse:

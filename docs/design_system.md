@@ -11,6 +11,12 @@ shared class; use those before adding a new style.
 - Actions have text labels. An icon stands alone only for search, dictation, the sidebar and row menus, and always has an accessible name.
 - The offline demo, simulated billing, limits, errors and missing permissions are stated in plain words where they matter.
 
+## Messages
+
+- An error says what happened and what to do, in one or two short sentences. `ErrorText` moves request IDs under **Technical details**.
+- Every demo answer starts with the same notice, `DEMO_NOTICE`, with or without passages.
+- The print view uses the light colors and the same rules: no boxes, one accent for sources, each passage once.
+
 ## Tokens
 
 - **Theme.** Light is the default. Dark is a choice under Settings, Preferences, kept in this browser. `data-theme` on `<html>` selects the

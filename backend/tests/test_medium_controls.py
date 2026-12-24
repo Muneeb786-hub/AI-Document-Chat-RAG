@@ -109,8 +109,9 @@ def test_parser_timeout_kills_reaps_and_recovers(tmp_path,monkeypatch):
     with monkeypatch.context() as context:
         context.setattr(settings,'PDF_TIMEOUT_SECONDS',1)
         context.setattr(module.subprocess,'Popen',launch)
-        with pytest.raises(DocumentProcessingException,match='time budget'):
+        with pytest.raises(DocumentProcessingException,match='too complex') as refused:
             pdf_service.extract_text_from_bytes(create_test_pdf_bytes())
+        assert refused.value.context == {'reason':'time'}
     assert processes[0].poll() is not None
     assert len(pdf_service.extract_text_from_bytes(create_test_pdf_bytes())[0]) == 2
 
@@ -169,8 +170,9 @@ def test_macos_parser_accepts_pdf_and_reaps_worker_over_memory_budget(monkeypatc
     with monkeypatch.context() as scoped:
         scoped.setattr(settings, 'PDF_MEMORY_MB', 128)
         scoped.setattr(module.subprocess, 'Popen', launch)
-        with pytest.raises(DocumentProcessingException, match='memory budget'):
+        with pytest.raises(DocumentProcessingException, match='too complex') as refused:
             pdf_service.validate_bytes(content)
+        assert refused.value.context == {'reason': 'memory'}
 
     assert workers[0].poll() is not None
     pdf_service.validate_bytes(content)

@@ -22,6 +22,8 @@ export interface Citation {
 export interface GenerationMetrics {
   tokensPerSecond?: number;
   timeToFirstTokenMs?: number;
+  /** The minimum match this answer was searched with. */
+  scoreThreshold?: number;
   totalTokens?: number;
   durationMs?: number;
   averageConfidence?: number;
@@ -36,6 +38,8 @@ export interface ChatMessage {
   chunks?: DocumentChunk[];
   isStreaming?: boolean;
   error?: boolean;
+  /** Request IDs of a failed answer, for whoever runs the server. */
+  references?: string[];
   metrics?: GenerationMetrics;
   feedbackDocumentIds?: string[];
   rating?: 'up' | 'down' | null;

@@ -126,11 +126,11 @@ async def rate_limit_upload_dependency(request: Request) -> None:
     import asyncio
     allowed, retry_after = await asyncio.to_thread(upload_rate_limiter.check_rate_limit, request)
     if not allowed:
-        raise HTTPException(429, 'Document upload quota exceeded. Please retry later.', headers={'Retry-After':str(retry_after)})
+        raise HTTPException(429, 'Too many uploads in a short time. Try again in a minute.', headers={'Retry-After':str(retry_after)})
 
 
 async def rate_limit_chat_dependency(request: Request) -> None:
     import asyncio
     allowed, retry_after = await asyncio.to_thread(chat_rate_limiter.check_rate_limit, request)
     if not allowed:
-        raise HTTPException(429, 'Query quota exceeded. Please retry later.', headers={'Retry-After':str(retry_after)})
+        raise HTTPException(429, 'Too many questions in a short time. Try again in a minute.', headers={'Retry-After':str(retry_after)})

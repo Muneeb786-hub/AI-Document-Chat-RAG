@@ -1,6 +1,6 @@
 # Dependency advisory review
 
-Reviewed **24 December 2026**. No exception was extended: all of them stop working on **8 January 2027**, and 7 January is
+Reviewed **24 December 2026**, and checked again against PyPI, GitHub and `pip-audit` later that day with the same result. No exception was extended: all of them stop working on **8 January 2027**, and 7 January is
 the last day the checks pass with them. Nothing in this project may move that date automatically.
 
 ## Result
@@ -24,7 +24,8 @@ No other Python dependency has a known advisory, and `npm audit` reports none fo
 
 - **Releases:** PyPI's newest versions are chromadb 1.5.9 (5 May 2026) and orjson 3.13.0 (7 October 2026), the ones pinned here.
 - **Chroma:** its maintainers [merged a fix](https://github.com/chroma-core/chroma/pull/7237) related to the code injection on
-  7 July 2026 but have not released it. [The request for a release](https://github.com/chroma-core/chroma/issues/7909) is still open.
+  7 July 2026 but have not released it. [The request for a release](https://github.com/chroma-core/chroma/issues/7909) is still open. Its repository
+  has a version 1.6.0 since 13 October 2026, but no tag or package, so there is nothing to install.
 - **orjson:** its repository has no commit after 3.13.0. The advisories list 3.13.0 as affected.
 - **An older orjson:** 3.11.9 is free of one of the four problems and still has the other three. 3.10.5 is free of two but has an
   older recursion flaw. Neither removes the need for an exception, so the version was not changed.

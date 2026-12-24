@@ -1,11 +1,45 @@
 # Deployment runbook
 
+## What is ready, and what is not
+
+| Operation | State |
+| --- | --- |
+| Offline demo mode with Docker Compose on one machine | Ready. CI builds it, tests it in a browser, restarts it and deletes its data on every change. |
+| The same behind your own domain | Not tested. No server, domain, certificate or proxy has been set up for this project. |
+| Live answers | Off by default. Built and tested only with scripted providers; answer quality, delay and cost are unmeasured. |
+| Backups | The commands below are tested. No schedule and no off-machine copy exist. |
+
+No release may pass its checks from 8 January 2027 until the [dependency exceptions](advisory-review.md) are resolved.
+
+You need, before the first deployment to a server:
+
+- [ ] A Linux machine with Docker and Compose, encrypted storage, and room for the images (about 1.7 GB), documents and backups.
+- [ ] Two HTTPS addresses on one site, such as `app.example.com` and `api.example.com`, and a reverse proxy for them.
+- [ ] `NEXT_PUBLIC_API_URL` set to the API address **before** the build, and `BACKEND_CORS_ORIGINS` to the website's exact address.
+- [ ] A decision between a shared token and [accounts](#accounts). Use accounts for more than one person.
+- [ ] `SIMULATED_BILLING=false`, unless every admin may raise their own limits.
+- [ ] A place outside the machine for [backups](#offline-backup-and-restore-no-paid-services), and one restore that you have tried.
+- [ ] Something that watches `/api/v1/ready` and tells you when it fails.
+
+## Set up and start
+
+This starts the free offline demo mode. To only look at the application, use the [guided demo](demo-walkthrough.md) instead.
+
+```sh
+cp -n .env.example .env   # keeps a .env that already exists
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # put the result in WORKSPACE_ACCESS_TOKEN in .env
+docker compose up -d --build --wait
+curl --fail http://localhost:8008/api/v1/ready
+```
+
+Open http://localhost:3002 and enter the token. In more detail:
+
 1. Copy `.env.example` to `.env` at the repository root. Generate and set `WORKSPACE_ACCESS_TOKEN`
-   (32+ random characters), or set up [accounts](#accounts) instead. Select demo for offline use. Live use requires `APP_MODE=live`, a real provider key and explicit `ALLOW_EXTERNAL_AI=true` after reviewing the [outbound data policy](medium-findings-remediation.md).
+   (32+ random characters), or set up [accounts](#accounts) instead. The example selects demo mode. Live use requires `APP_MODE=live`, a real provider key and explicit `ALLOW_EXTERNAL_AI=true` after reviewing the [outbound data policy](medium-findings-remediation.md).
 2. Configure `NEXT_PUBLIC_API_URL` to the API origin reachable from the visitor's browser before the
    frontend build. Docker defaults to `http://localhost:8008`; local frontend development defaults to
    `http://localhost:8000`. Set allowed browser origins in `BACKEND_CORS_ORIGINS`.
-3. Run `docker compose up --build`. Backend port 8008 is loopback-only; frontend uses port 3002.
+3. Run `docker compose up -d --build --wait`. Backend port 8008 is loopback-only; frontend uses port 3002.
    For remote deployment put the services behind an HTTPS reverse proxy and keep the origin private.
 4. Enter the workspace access token in the UI. It is not saved across reloads. In accounts mode, sign in.
 5. Verify upload -> search -> inspect real source chunks -> delete. Check unauthenticated API requests
@@ -67,8 +101,8 @@ separate demo project. This does not substitute for the Linux AMD64 GitHub runne
 ## Offline backup and restore (no paid services)
 
 Stop the backend first and keep it stopped until the operation finishes. From `backend/`, use the
-exact namespace directories containing SQLite, vectors and source PDFs. In demo mode these end in
-`demo/`. Do not take a live filesystem copy of SQLite/Chroma while a writer is active.
+exact directories containing SQLite, vectors and source PDFs. Demo mode keeps these in a `demo/` folder;
+live mode uses the configured directories themselves. Do not take a live filesystem copy of SQLite/Chroma while a writer is active.
 
 ```sh
 python -m operations.snapshot backup --vectors /path/to/vectors/demo --uploads /path/to/uploads/demo --snapshot /backups/release-001
@@ -90,8 +124,8 @@ application environment files, and invokes no providers. Do not change ownership
 existing volume without a backup.
 
 With Docker Compose the same module runs in the backend image. These commands, from the repository root, back up the
-demo-mode volumes and restore them into the new, empty volumes of a second Compose project. For live mode, replace
-`demo` with `live` in the paths. The restore does not touch
+demo-mode volumes and restore them into the new, empty volumes of a second Compose project. For live mode, remove
+`/demo` from the four storage paths. The restore does not touch
 the original volumes.
 
 ```sh
@@ -211,7 +245,16 @@ docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
 - List the exact website address in `BACKEND_CORS_ORIGINS`, and pass it as `--app-url`.
 - Behind a reverse proxy, everyone appears to come from one address, so fifty failed sign-ins would block
   everybody for up to 15 minutes. Start Uvicorn with `--proxy-headers --forwarded-allow-ips <proxy address>`
-  instead of `--no-proxy-headers`, and keep the API reachable only through that proxy.
+  instead of `--no-proxy-headers`, and keep the API reachable only through that proxy. With Compose, put this in a
+  `docker-compose.override.yml`, which Compose reads by itself. The address is the one the proxy has inside the container's network:
+
+  ```yaml
+  services:
+    backend:
+      command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000", --no-access-log, --proxy-headers, --forwarded-allow-ips, "<proxy address>"]
+  ```
+
+- In the proxy, allow request bodies of 26 MB, turn off response buffering for `/api/v1/chat/stream`, and allow replies to take two minutes.
 - Safari refuses Secure cookies on `http://localhost`. For local use in Safari set `SECURE_COOKIES=false`;
   startup refuses that setting with any other address.
 

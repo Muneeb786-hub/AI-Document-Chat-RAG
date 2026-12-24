@@ -3,10 +3,15 @@
 ## Mission
 Quickly diagnose, isolate, and resolve edge cases in PDF parsing, vector indexing, streaming SSE connections, and token limits.
 
+## Finding the cause of an error message
+Messages in the page are written for the person using it. **Technical details** below a message shows the request's reference. Search
+the server log for it, for example `docker compose logs backend | grep <reference>`. For a refused PDF, the `Application failure` line
+names the exact reason, such as `signature`, `invalid`, `memory`, `time` or `no_text`. The API also returns it as `error.context.reason`.
+
 ## Common Edge Cases & Remediation
 1. **Corrupted or Scanned PDF Ingestion**:
    - *Symptom*: PyMuPDF returns empty text or raises extraction error.
-   - *Fix*: Check character count per page; return user-friendly error `Document contains no extractable text (scanned image PDFs require OCR)` rather than 500 crashes.
+   - *Fix*: Check character count per page; return user-friendly error `No searchable text was found. A scanned PDF needs text recognition (OCR) first.` rather than 500 crashes.
 2. **SSE Streaming Disconnects / Aborted Requests**:
    - *Symptom*: Client closes tab while LLM is generating tokens, leaving dangling async generator.
    - *Fix*: Wrap async iteration in `asyncio.CancelledError` handlers with graceful generator closing.

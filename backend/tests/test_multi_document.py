@@ -1,4 +1,5 @@
 import io
+from unittest.mock import AsyncMock
 import pytest
 import fitz
 from httpx import AsyncClient, ASGITransport
@@ -6,6 +7,7 @@ from httpx import AsyncClient, ASGITransport
 from app.main import app
 from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
+from app.services.rag_service import rag_service
 from app.services.retrieval_service import retrieval_service
 from app.services.vector_store import vector_store
 
@@ -143,7 +145,7 @@ async def test_sample_document_and_comparison_endpoints():
         assert "summary" in comp_data
         assert set(comp_data["comparison_matrix"][0]["document_details"]) == {doc_1_id,doc_2_id}
         assert comp_data["matrix_sources"]
-        assert "Demo mode" in comp_data["summary"]
+        assert "Offline demo" in comp_data["summary"]
         assert len(comp_data["documents_analyzed"]) == 2
 
         # 4. Clean up
@@ -183,3 +185,34 @@ async def test_comparison_uses_the_requested_evidence_threshold(monkeypatch):
         finally:
             for doc_id in ids:
                 await client.delete(f'{settings.API_V1_STR}/documents/{doc_id}')
+
+
+@pytest.mark.asyncio
+async def test_comparison_needs_a_topic_with_a_word_to_search_for(monkeypatch):
+    search = AsyncMock()
+    monkeypatch.setattr(retrieval_service, 'retrieve_relevant_chunks', search)
+    body = {'document_ids': ['a', 'b']}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test', headers=AUTH_HEADERS) as client:
+        for topic in ('', '   ', '?!', 'how is the'):
+            refused = await client.post(f'{settings.API_V1_STR}/documents/compare', json=body | {'comparison_topic': topic})
+            assert (refused.status_code, refused.json()['detail']) == (422, 'Enter a topic to compare, such as how long backups are kept.')
+        assert (await client.post(f'{settings.API_V1_STR}/documents/compare', json=body)).status_code == 422
+    search.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_the_minimum_match_alone_decides_whether_an_unrelated_question_is_quoted(monkeypatch):
+    """At 0 the demo quotes the closest passages, related or not. Above that, a question without shared words is refused."""
+    question = 'How many moons does Mars have?'
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test', headers=AUTH_HEADERS) as client:
+        files = {'file': ('policy.pdf', create_custom_pdf('policy.pdf', ['Lyra production backups are retained for 30 days.']), 'application/pdf')}
+        doc = (await client.post(f'{settings.API_V1_STR}/documents/upload', files=files)).json()['document']['id']
+        try:
+            for threshold, passages in ((0, 1), (0, 1), (0.05, 0), (0.6, 0)):
+                answer = (await client.post(f'{settings.API_V1_STR}/chat/query',
+                                            json={'query': question, 'document_ids': [doc], 'score_threshold': threshold})).json()
+                assert len(answer['citations']) == passages
+                assert answer['answer'].startswith(rag_service.DEMO_HEADING + '\n\n')
+                assert (rag_service.DEMO_NO_MATCH in answer['answer']) is not bool(passages)
+        finally:
+            await client.delete(f'{settings.API_V1_STR}/documents/{doc}')

@@ -148,6 +148,7 @@ export function ChatInput({ onSendMessage, onStopStreaming, isStreaming, selecte
         <DialogHead title={demoMode ? 'Offline demo' : 'Live answers'} closeLabel="Close explanation" onClose={() => setExplaining(false)} />
         <div className="dlg-body small">{demoMode ? <>
           <p>The demo finds the closest passages in your documents by matching words, and quotes them. It does not write answers and makes no AI calls.</p>
+          <p className="mt-3">It cannot tell whether a passage answers the question. At a minimum match of 0 it quotes the closest passages even when they are unrelated. Raise the minimum match in Settings, under Preferences, to leave weak matches out.</p>
           <p className="mt-3">Its documents are stored apart from any live data. Plans and payments are simulated.</p>
         </> : <>
           <p>Questions and matching passages are sent to the AI provider this server uses. Quotations are checked against your documents before you see them.</p>

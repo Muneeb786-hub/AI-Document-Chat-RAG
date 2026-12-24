@@ -2,6 +2,7 @@
 
 import { ChevronLeft, PanelLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ErrorText } from '@/components/accounts/forms';
 import { ChatContainer } from '@/components/chat/ChatContainer';
 import { ConversationsDialog } from '@/components/chat/ConversationsDialog';
 import { CommandPalette, type Command } from '@/components/common/CommandPalette';
@@ -93,11 +94,16 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
   const compare = () => { if (canCompare) setComparisonIds([...selectedDocIds]); };
   const onLoadSample = demoMode && canWrite ? library.handleLoadSample : undefined;
 
-  const hasMessages = messages.length > 1;
+  // The welcome text belongs to the page, not to the conversation.
+  const exported = messages.filter(message => message.id !== 'welcome');
+  const hasMessages = exported.length > 0;
+  const print = async () => {
+    if (!await exportChatAsPDF(exported)) setRefused('The browser blocked the print window. Allow pop-ups for this site, then try again.');
+  };
   const exports = [
-    { label: 'Export as Markdown', onSelect: () => exportChatAsMarkdown(messages, documents) },
-    { label: 'Export as JSON', onSelect: () => exportChatAsJSON(messages, documents) },
-    { label: 'Print or save as PDF', onSelect: () => void exportChatAsPDF(messages, documents) },
+    { label: 'Export as Markdown', onSelect: () => exportChatAsMarkdown(exported) },
+    { label: 'Export as JSON', onSelect: () => exportChatAsJSON(exported, documents) },
+    { label: 'Print or save as PDF', onSelect: () => void print() },
   ];
   const commands: Command[] = [
     { label: 'New conversation', words: 'clear', run: newConversation },
@@ -144,7 +150,7 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
         {!reachable && <p role="status" className="strip warn">The server cannot be reached. Trying again every few seconds.</p>}
         {access.kind === 'accounts' && access.error && <p role="alert" className="strip bad">{access.error}</p>}
         {/* The documents list shows these beside the documents instead, when it is open. */}
-        {problem && !sidebarShown && !(narrow && documentsOpen) && <p role="alert" className="strip bad"><span>{problem}</span><button type="button" onClick={() => { header.current?.querySelector('button')?.focus(); dismissProblem(); }} aria-label="Dismiss message" className="btn text">Dismiss</button></p>}
+        {problem && !sidebarShown && !(narrow && documentsOpen) && <div className="strip bad"><div><ErrorText>{problem}</ErrorText></div><button type="button" onClick={() => { header.current?.querySelector('button')?.focus(); dismissProblem(); }} aria-label="Dismiss message" className="btn text">Dismiss</button></div>}
         {selectionNotice && !sidebarShown && !(narrow && documentsOpen) && <p role="status" className="strip warn">{selectionNotice}</p>}
         <ChatContainer
           messages={messages} isStreaming={chat.isStreaming} activeCitation={sourceOpen ? activeCitation : null}

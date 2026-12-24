@@ -36,12 +36,13 @@ class RequestGuardMiddleware:
             except HTTPException as exc:
                 return await JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)(scope, receive, send)
         limit = settings.MAX_FILE_SIZE_MB * 1024 * 1024 + 1024 * 1024 if path == prefix + "/documents/upload" else 64 * 1024
+        too_large = f'This file is larger than the {settings.MAX_FILE_SIZE_MB} MB limit.' if path == prefix + '/documents/upload' else 'This request is too large.'
         try:
             declared = int(headers.get(b"content-length", b"0"))
         except ValueError:
             return await JSONResponse({"detail": "Invalid Content-Length."}, status_code=400)(scope, receive, send)
         if declared > limit:
-            return await JSONResponse({"detail": "Request body exceeds the allowed size."}, status_code=413)(scope, receive, send)
+            return await JSONResponse({"detail": too_large}, status_code=413)(scope, receive, send)
         received = 0
 
         async def bounded_receive():
@@ -50,7 +51,7 @@ class RequestGuardMiddleware:
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > limit:
-                    raise HTTPException(413, "Request body exceeds the allowed size.")
+                    raise HTTPException(413, too_large)
                 if session and not message.get("more_body"):
                     # A slow upload can outlast the person's access, so check again before acting on it.
                     await authorize(scope["method"], path[len(prefix):], headers)
@@ -64,7 +65,7 @@ class RequestGuardMiddleware:
                 bucket = 'query'
         capacity_limit = settings.MAX_CONCURRENT_INGESTIONS if bucket == 'ingestion' else settings.MAX_CONCURRENT_QUERIES
         if bucket and self.active[bucket] >= capacity_limit:
-            return await JSONResponse({'detail':'Service capacity is busy. Please retry shortly.'}, status_code=429,
+            return await JSONResponse({'detail':'The server is busy. Try again in a moment.'}, status_code=429,
                                       headers={'Retry-After':'1'})(scope, receive, send)
         if bucket:
             self.active[bucket] += 1

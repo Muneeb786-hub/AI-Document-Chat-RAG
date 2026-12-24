@@ -16,6 +16,11 @@ from app.core.exceptions import DocumentProcessingException, InvalidFileExceptio
 from app.models.schemas import PageExtract
 
 
+# Shown to the person. The reason that goes with each error is for the server log and the API's error context.
+TOO_COMPLEX = 'This PDF is too complex to process. Try a smaller or simpler file.'
+UNREADABLE = 'The text of this PDF could not be read.'
+
+
 class PDFService:
     """Service responsible for high-performance PDF ingestion, parsing, and text extraction."""
 
@@ -60,17 +65,17 @@ class PDFService:
                 if worker is None:
                     worker = psutil.Process(process.pid)
                 if worker.memory_info().rss > memory_bytes:
-                    raise DocumentProcessingException("PDF processing exceeded its memory budget.")
+                    raise DocumentProcessingException(TOO_COMPLEX, {"reason": "memory"})
             except psutil.NoSuchProcess:
                 pass  # communicate will collect the exit status.
 
     def _run(self, content: bytes, operation: str = "extract"):
         if not content:
-            raise InvalidFileException("The uploaded file is empty (0 bytes).")
+            raise InvalidFileException("This file is empty.", {"reason": "empty"})
         if len(content) > settings.MAX_FILE_SIZE_MB * 1024 * 1024:
-            raise InvalidFileException("Document exceeds the upload size limit.")
+            raise InvalidFileException(f"This file is larger than the {settings.MAX_FILE_SIZE_MB} MB limit.", {"reason": "size"})
         if not self._slots.acquire(blocking=False):
-            raise DocumentProcessingException("PDF processing capacity is busy. Please retry shortly.")
+            raise DocumentProcessingException("Other PDFs are being processed. Try again in a moment.", {"reason": "busy"})
         try:
             # Polling a worker must not interrupt delivery of a multi-buffer PDF.
             # On macOS pass the bounded input via a disposable file descriptor.
@@ -94,34 +99,35 @@ class PDFService:
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.communicate()
-                        raise DocumentProcessingException("PDF processing exceeded its time budget.") from None
+                        raise DocumentProcessingException(TOO_COMPLEX, {"reason": "time"}) from None
                     except Exception:
                         process.kill()
                         process.communicate()
                         raise
                 if process.returncode != 0:
-                    raise DocumentProcessingException("PDF processing failed or exceeded its resource budget.")
+                    raise DocumentProcessingException(TOO_COMPLEX, {"reason": "worker"})
                 output.seek(0)
                 limit = min(64 * 1024 * 1024, settings.MAX_EXTRACTED_CHARACTERS * 6 + settings.MAX_PDF_PAGES * 256 + 8192)
                 raw = output.read(limit + 1)
                 if len(raw) > limit:
-                    raise DocumentProcessingException("PDF processing exceeded its output budget.")
+                    raise DocumentProcessingException(TOO_COMPLEX, {"reason": "output"})
                 try:
                     result = json.loads(raw)
                 except (ValueError, UnicodeError):
-                    raise DocumentProcessingException("PDF processing returned an invalid result.") from None
+                    raise DocumentProcessingException(UNREADABLE, {"reason": "result"}) from None
                 errors = {
-                    'signature': (InvalidFileException, 'File does not contain a valid PDF binary signature.'),
-                    'unsafe': (InvalidFileException, 'PDF contains active scripting or exceeds safe decompression limits.'),
-                    'invalid': (InvalidFileException, 'Corrupted or invalid PDF format. Unable to parse document.'),
-                    'pages': (DocumentProcessingException, 'Document exceeds the maximum supported page count or has no pages.'),
-                    'text': (DocumentProcessingException, 'Document exceeds the maximum extracted text size.'),
-                    'memory': (DocumentProcessingException, 'PDF processing exceeded its memory budget.'),
-                    'failed': (DocumentProcessingException, 'Failed to extract text from PDF.'),
+                    'signature': (InvalidFileException, 'This file is not a valid PDF.'),
+                    'unsafe': (InvalidFileException, 'This PDF contains scripts or other active content, or unpacks to an unsafe size, so it was not added.'),
+                    'invalid': (InvalidFileException, 'This PDF is damaged or protected with a password.'),
+                    'pages': (DocumentProcessingException, f'This PDF has no pages, or more than {settings.MAX_PDF_PAGES}.'),
+                    'text': (DocumentProcessingException, 'This PDF contains more text than can be added. Split it into smaller files.'),
+                    'memory': (DocumentProcessingException, TOO_COMPLEX),
+                    'failed': (DocumentProcessingException, UNREADABLE),
                 }
                 if result.get('error'):
-                    exception, message = errors.get(result['error'], errors['failed'])
-                    raise exception(message)
+                    reason = result['error'] if result['error'] in errors else 'failed'
+                    exception, message = errors[reason]
+                    raise exception(message, {'reason': reason})
                 return result
         finally:
             self._slots.release()
@@ -144,7 +150,7 @@ class PDFService:
             with path.open('rb') as stream:
                 return self.extract_text_from_bytes(stream.read(settings.MAX_FILE_SIZE_MB * 1024 * 1024 + 1), filename=path.name)
         except OSError:
-            raise DocumentProcessingException("The PDF source is unavailable.") from None
+            raise DocumentProcessingException("The stored PDF is unavailable.") from None
 
 
 pdf_service = PDFService()

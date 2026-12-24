@@ -91,7 +91,7 @@ class ChromaVectorStore:
             logger.info("Indexed %d chunks in ChromaDB.", len(chunks))
         except Exception as exc:
             logger.error("Vector indexing failed (%s).", type(exc).__name__)
-            raise VectorStoreException("Vector store indexing failed.") from exc
+            raise VectorStoreException("This document could not be indexed. Try again.", {"reason": "index_write"}) from exc
 
     def _exact_small_scope(self, query_embedding, where_clause, top_k):
         """Bounded exact cosine avoids ANN misses/pending-index gaps in small scopes.
@@ -200,7 +200,7 @@ class ChromaVectorStore:
 
         except Exception as exc:
             logger.error("Vector query failed (%s).", type(exc).__name__)
-            raise VectorStoreException("Vector search failed.") from exc
+            raise VectorStoreException("The search did not work. Try again.", {"reason": "vector_search"}) from exc
 
     def get_chunks_by_document(self, doc_id: str, collection_name: Optional[str] = None) -> List[DocumentChunk]:
         """Fetch all chunks belonging to a specific document ID."""
@@ -232,7 +232,7 @@ class ChromaVectorStore:
 
         except Exception as exc:
             logger.error("Vector read failed (%s).", type(exc).__name__)
-            raise VectorStoreException("Unable to read document chunks.") from exc
+            raise VectorStoreException("The source text could not be read. Try again.", {"reason": "index_read"}) from exc
 
     def delete_chunks_by_document(self, doc_id: str, collection_name: Optional[str] = None) -> None:
         """Purge all vector entries belonging to a specific document from ChromaDB."""
@@ -246,7 +246,7 @@ class ChromaVectorStore:
             return  # An absent versioned collection has no vectors to delete.
         except Exception as exc:
             logger.error("Vector deletion failed (%s).", type(exc).__name__)
-            raise VectorStoreException("Unable to delete document vectors. Please retry.") from exc
+            raise VectorStoreException("The document could not be deleted completely. Try again.", {"reason": "index_delete"}) from exc
 
 
     def _collection(self, name: Optional[str] = None):
@@ -258,7 +258,7 @@ class ChromaVectorStore:
         except NotFoundError:
             return 0
         except Exception as exc:
-            raise VectorStoreException("Unable to verify document vectors.") from exc
+            raise VectorStoreException("The document index could not be checked. Try again.", {"reason": "index_count"}) from exc
 
     def document_ids(self) -> set[str]:
         """Enumerate only the current versioned collection for P0 metadata recovery."""

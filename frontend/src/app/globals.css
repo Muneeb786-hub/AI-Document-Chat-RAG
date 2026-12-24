@@ -140,6 +140,7 @@ blockquote,.src{font-size:16px;line-height:26px;white-space:pre-line;overflow-wr
 .box-ask textarea{flex:1;min-width:0;field-sizing:content;min-height:var(--h);max-height:min(140px,30dvh);padding:calc((var(--h) - 24px)/2) 8px;border:0;background:none;resize:none;outline:none;font-size:16px;line-height:24px}
 .mode{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0 6px;max-width:640px;margin:8px auto 0;font-size:13px;line-height:18px;color:var(--muted);text-align:center}
 .mode .btn{font-size:13px}
+.tech summary{font-size:13px}
 .empty{max-width:688px;margin:0 auto;padding:112px 24px 40px;display:grid;gap:8px;justify-items:start}
 .empty h2{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.015em}
 .empty .btn{margin-top:12px}
@@ -167,8 +168,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 24px} dt{color:var(--mute
 .busy{animation:turn 1s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
 
-.strip>span,.docs .problem p{max-height:min(140px,24dvh);overflow-y:auto}
-.strip>span{flex:1;min-width:60%}
+.strip>div>p,.docs .problem>p{max-height:min(140px,24dvh);overflow-y:auto}
+.strip>div{flex:1;min-width:60%}
 
 /* Text written by the model or by the server */
 .answer{margin-top:20px;font-size:16px;line-height:26px;overflow-wrap:anywhere}

@@ -8,8 +8,8 @@ export function checkFiles<T extends { name: string; type: string; size: number 
   const refused: string[] = [];
   for (const file of files) {
     const problem = !file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf'
-      ? 'Only PDF documents are supported for ingestion.'
-      : file.size > MAX_BYTES ? 'File size exceeds the 25MB limit.' : null;
+      ? 'Only PDF files can be added.'
+      : file.size > MAX_BYTES ? 'This file is larger than the 25 MB limit.' : null;
     if (problem) refused.push(files.length > 1 ? `${file.name}: ${problem}` : problem);
     else accepted.push(file);
   }

@@ -5,7 +5,8 @@
 Ask questions about your PDFs and check every answer against the exact passage it came from. Built with **Next.js 16, React 19,
 TypeScript, FastAPI, SQLite and ChromaDB**, with accounts, team workspaces, usage limits and simulated billing.
 
-This is a portfolio project that you can run yourself. It has not been deployed, and nothing is for sale.
+This is a portfolio project that you can run yourself. It has not been deployed, and nothing is for sale. It is **ready to run in offline
+demo mode**. Live answers and running it on a public server are **not verified**; see [Limitations](#limitations).
 
 ![A question answered with quoted passages from three synthetic PDFs](docs/screenshots/workspace-desktop.png)
 
@@ -73,10 +74,10 @@ Results of 24 December 2026. The badge above shows the current state of `main`.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 598 passed, 1 skipped |
-| Frontend unit tests | 39 passed |
+| Backend tests | 600 passed, 1 skipped |
+| Frontend unit tests | 46 passed |
 | Lint, type check and production build | Passed without warnings |
-| Browser flows | 12 with access tokens, 8 with accounts and 5 for the guided demo passed; 10 skipped |
+| Browser flows | 21 with access tokens, 8 with accounts and 5 for the guided demo passed; 10 skipped |
 | Offline retrieval evaluation | All required evidence in the first two results: 16 questions, plus 9 in other languages |
 | Container checks | Restart, account migration, isolation and deletion passed |
 | Known Python advisories | 13 findings under temporary exceptions that end 8 January 2027; [no fixed releases exist](docs/advisory-review.md) |
@@ -110,7 +111,9 @@ E2E_DEMO=1 npm run test:e2e
 - No second factor, single sign-on, public sign-up or email. Admins pass on invitation links themselves.
 - No independent security, privacy or accessibility review.
 - Two dependencies have [published vulnerabilities without a fix](docs/advisory-review.md). No way to reach them in this application was found, and CI fails from 8 January 2027 unless they are resolved.
-- Before real use, an operator must provide HTTPS, secret storage, monitoring and off-machine backups.
+- Before real use, an operator must provide HTTPS, secret storage, monitoring and off-machine backups. The [deployment guide](docs/deployment.md) starts with the list.
+- Demo mode matches words, not meaning. With the default minimum match of 0, it quotes the closest passages [even for an unrelated question](docs/retrieval.md#unrelated-questions).
+- Browser tests use Chromium only. Safari, Firefox, real phones and screen readers have not been tested.
 
 ## More documentation
 
