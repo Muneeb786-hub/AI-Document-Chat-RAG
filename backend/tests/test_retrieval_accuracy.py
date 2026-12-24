@@ -207,12 +207,8 @@ async def test_comparison_uses_globally_unique_labels_for_same_named_documents(m
     monkeypatch.setattr(settings, 'APP_MODE', 'live')
     async def retrieve(**kwargs): return chunks(doc_id=kwargs['document_ids'][0]), 'context'
     monkeypatch.setattr(retrieval_service, 'retrieve_relevant_chunks', retrieve)
-    provider = AsyncMock(return_value='Revenue grew 28 percent [S1] [S2].')
-    monkeypatch.setattr(llm_service, 'generate_response', provider)
     result = await rag_service.compare_documents(['first','second'])
-    assert [c.doc_id for c in result.citations] == ['first','second']
-    assert 'first' in provider.call_args.args[0][1]['content']
-    assert 'second' in provider.call_args.args[0][1]['content']
+    assert [(c.doc_id, c.label) for c in result.citations] == [('first','S1'),('second','S2')]
 
 
 @pytest.mark.parametrize('distance,expected', [(0,1),(0.2,0.8),(0.8,0.2),(1,0),(2,0)])

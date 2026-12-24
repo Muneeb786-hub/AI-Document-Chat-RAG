@@ -228,6 +228,99 @@ test('several dropped PDFs are all added, compared with an ordinary question, an
   } finally { for (const id of ids) await request.delete(`${api}/documents/${id}`, { headers }); }
 });
 
+test('a readable name, a reachable delete question, a printable answer and one threshold for extraction', async ({ page, request }, info) => {
+  // One run steps through every screen size, because uploads share a limit across the whole suite.
+  test.skip(info.project.name !== 'desktop');
+  const headers = { Authorization: `Bearer ${token}` };
+  const name = 'QA-日本語.pdf';
+  const names = [name, 'second.pdf', 'third.pdf', 'fourth.pdf'];
+  const sizes = [[1024, 640], [1024, 420], [640, 360], [390, 640]];
+  const upload = await request.post(`${api}/documents/upload`, { headers, multipart: { file: { name, mimeType: 'application/pdf', buffer: syntheticPdf() } } });
+  expect(upload.status()).toBe(201);
+  const document = (await upload.json()).document;
+  try {
+    expect(document.original_filename).toBe(name);
+    const cors = { 'Access-Control-Allow-Origin': 'http://localhost:3002', 'Access-Control-Allow-Headers': 'authorization,content-type,idempotency-key', 'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS' };
+    let rows = names.map((original_filename, index) => ({ ...document, original_filename, id: index ? `00000000-0000-4000-8000-00000000000${index}` : document.id }));
+    await page.route('**/api/v1/documents', route => route.fulfill({ json: { total: rows.length, documents: rows }, headers: cors }));
+    await page.route('**/api/v1/session', async route => route.fulfill({ json: { ...(await (await route.fetch()).json()), mode: 'live' }, headers: cors }));
+    await page.goto('/');
+    await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+    await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+    await page.getByRole('button', { name: 'Expand Document Sidebar (Cmd+B)', exact: true }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+
+    const last = page.getByRole('button', { name: 'Delete Document', exact: true }).last();
+    const question = page.getByRole('dialog', { name: 'Delete fourth.pdf?' });
+    const keep = question.getByRole('button', { name: 'Keep' }), remove = question.getByRole('button', { name: 'Yes, delete' });
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await last.focus();
+      await page.keyboard.press('Enter');
+      await expect(keep).toBeFocused();
+      for (const control of [keep, remove]) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        expect(await control.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          return [box.top + 2, box.bottom - 2].every(y => element.contains(window.document.elementFromPoint(box.x + box.width / 2, y)));
+        })).toBe(true);
+      }
+      await page.keyboard.press('Tab');
+      await expect(remove).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(question).toHaveCount(0);
+      await expect(last).toBeFocused();
+    }
+    await page.route('**/api/v1/documents/00000000-0000-4000-8000-000000000003', route => {
+      if (route.request().method() === 'DELETE') rows = rows.slice(0, 3);
+      return route.fulfill({ json: { message: 'Deleted', doc_id: 'x' }, headers: cors });
+    });
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('fourth.pdf', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Document Corpus (3)' })).toBeFocused();
+    await page.setViewportSize({ width: 1024, height: 640 });
+
+    // Extraction needs a live provider, so only the request is checked here.
+    await page.getByRole('button', { name: 'Collapse Sidebar (Cmd+B)', exact: true }).click();
+    await page.getByRole('button', { name: /settings/i }).first().click();
+    await page.getByRole('slider').nth(1).fill('0.35');
+    await page.getByRole('button', { name: /apply|save/i }).click();
+    let sent: Record<string, unknown> = {};
+    await page.route('**/api/v1/chat/extract', route => {
+      if (route.request().method() === 'POST') sent = route.request().postDataJSON();
+      return route.fulfill({ json: { query: '', schema_type: 'general_metrics', extracted_data: { summary: 'Scripted' }, citations: [] }, headers: cors });
+    });
+    await page.getByRole('button', { name: 'Expand Document Sidebar (Cmd+B)', exact: true }).click();
+    await page.getByRole('button', { name: 'Inspect Document & Chunks', exact: true }).first().click();
+    await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+    await page.getByRole('button', { name: 'Extract JSON', exact: true }).click();
+    await expect(page.getByText('"summary": "Scripted"')).toBeVisible();
+    expect(sent).toMatchObject({ document_ids: [document.id], score_threshold: 0.35 });
+    await page.getByRole('button', { name: 'Close source inspector', exact: true }).click();
+
+    await page.getByTitle('Include in RAG query').first().click();
+    await page.getByRole('button', { name: 'Collapse Sidebar (Cmd+B)', exact: true }).click();
+    const settings = page.getByRole('button', { name: /settings/i }).first();
+    await settings.click();
+    await page.getByRole('slider').nth(1).fill('0');
+    await page.getByRole('button', { name: /apply|save/i }).click();
+    await page.getByRole('textbox').fill('How long are Lyra production backups retained?');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(`${name}, page 1:`)).toBeVisible();
+    await page.getByRole('button', { name: 'Export conversation', exact: true }).click();
+    const opened = page.waitForEvent('popup');
+    await page.getByRole('button', { name: 'Print / Save as PDF', exact: true }).click();
+    const report = await opened;
+    await expect(report.locator('strong', { hasText: 'Demo mode' })).toBeVisible();
+    await expect(report.locator('pre')).toHaveText('Lyra production backups are retained for 30 days.');
+    await expect(report.locator('body')).toContainText(name);
+    await expect(report.locator('body')).not.toContainText(/\*\*|```/);
+    await expect(report.locator('a,img,script')).toHaveCount(0);
+  } finally { await request.delete(`${api}/documents/${document.id}`, { headers }); }
+});
+
 test('dictation shows each word once and never overwrites typing', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop');
   const headers = { Authorization: `Bearer ${token}` };

@@ -50,7 +50,7 @@ restore a coordinated pre-migration backup into fresh storage; old code rejects 
 
 The generator is instructed to return complete verbatim source quotations, one per line, each followed
 by supplied plain source markers, or the exact canonical insufficient-information refusal. Completed
-sync/stream/comparison answers are checked against their cited excerpts. Unknown labels, wrong numbers,
+sync/stream answers are checked against their cited excerpts. Unknown labels, wrong numbers,
 unsupported prose, uncited lines, wrong-source quotations and clipped negation fragments fail visibly.
 The existing completion-marker, provider-error and source-offset checks remain in place.
 

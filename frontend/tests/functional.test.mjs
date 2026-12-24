@@ -32,9 +32,11 @@ test('every chosen file is accepted or refused by name', () => {
   assert.deepEqual(Array.from(checkFiles([file('notes.txt')]).refused), ['Only PDF documents are supported for ingestion.']);
 });
 
-test('a comparison sends the threshold chosen in Settings', async () => {
+test('comparison and extraction send the threshold chosen in Settings', async () => {
   let body;
   const api = load('../src/lib/api.ts', { crypto: { randomUUID: () => 'key' }, fetch: async (_url, init) => { body = JSON.parse(init.body); return new Response('{}'); } });
   await api.compareDocumentsApi(['a', 'b'], 'Backups', 0);
   assert.deepEqual(body, { document_ids: ['a', 'b'], comparison_topic: 'Backups', top_k_per_doc: 3, score_threshold: 0 });
+  await api.extractStructuredData('Metrics', ['a'], 0.35);
+  assert.deepEqual(body, { query: 'Metrics', document_ids: ['a'], top_k: 4, score_threshold: 0.35, schema_type: 'general_metrics' });
 });

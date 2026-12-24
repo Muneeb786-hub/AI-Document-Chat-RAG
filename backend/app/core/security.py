@@ -3,6 +3,7 @@ import hashlib
 import zlib
 import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 from app.core.exceptions import InvalidFileException
 from app.core.logging import logger
 
@@ -15,6 +16,9 @@ PDF_NAME = re.compile(rb"/([^\x00\t\n\x0c\r ()<>\[\]{}/%]+)")
 PDF_STRING = re.compile(rb"\((?:\\.|[^\\()])*\)", re.DOTALL)
 PDF_STREAM = re.compile(rb"stream[\r\n]+(.*?)endstream", re.DOTALL)
 PDF_OBJECT_HEADER = re.compile(rb"\d\s+\d+\s+obj\b")
+
+# Zero-width characters and marks that reverse the text direction.
+INVISIBLE = re.compile(r"[\u200B-\u200F\u202A-\u202E\uFEFF]")
 
 # Sensitive PII and API Secret patterns for outbound redaction
 PII_PATTERNS = [
@@ -34,6 +38,24 @@ PII_PATTERNS = [
     # Email addresses
     (r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b", "[REDACTED_EMAIL]"),
 ]
+
+
+def display_filename(filename: str) -> str:
+    """
+    The name people see: readable in any language, without folders, control characters or marks that reverse
+    the text direction. Never use it as a path; sanitize_filename makes the stored name.
+    """
+    name = unicodedata.normalize("NFC", filename).replace("\\", "/").rsplit("/", 1)[-1]
+    name = re.sub(r"\s+", " ", name)
+    # Joiners are part of the spelling in several scripts and in emoji.
+    name = "".join(char for char in name if char in "\u200c\u200d"
+                   or unicodedata.category(char) not in {"Cc", "Cf", "Cs", "Co"}).strip()
+    if not name.strip(". \u200c\u200d"):
+        return "document.pdf"
+    if len(name) > 180:
+        suffix = Path(name).suffix[:16]
+        name = name[:180 - len(suffix)] + suffix
+    return name
 
 
 def sanitize_filename(filename: str) -> str:
@@ -157,12 +179,51 @@ def sanitize_xmp_metadata(metadata_str: str) -> str:
     return cleaned
 
 
+def normalize_outbound(text: str) -> str:
+    """Text as the provider receives it, before anything is masked."""
+    return INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
+
+
 def redact_sensitive_pii(text: str) -> str:
     """
     Scan and redact sensitive personally identifiable information (PII) and secret keys.
     """
-    sanitized_text = unicodedata.normalize("NFKC", text)
-    sanitized_text = re.sub(r"[\u200B-\u200F\u202A-\u202E\uFEFF]", "", sanitized_text)
+    sanitized_text = normalize_outbound(text)
     for pattern, replacement in PII_PATTERNS:
         sanitized_text = re.sub(pattern, replacement, sanitized_text, flags=re.IGNORECASE | re.DOTALL)
     return sanitized_text
+
+
+class OriginalSpan(NamedTuple):
+    """Where one character of outbound text came from in the original."""
+    start: int
+    end: int
+    masked: bool
+
+
+def outbound_spans(text: str) -> tuple[str, list[OriginalSpan]]:
+    """
+    The same text as redact_sensitive_pii, with the original span behind each of its characters. Characters
+    that were normalized together share a span, and so do all characters of one placeholder.
+    """
+    characters: list[tuple[str, OriginalSpan]] = []
+    start = 0
+    while start < len(text):
+        end, normalized = start + 1, unicodedata.normalize("NFKC", text[start])
+        while end < len(text):
+            following = unicodedata.normalize("NFKC", text[end])
+            joined = unicodedata.normalize("NFKC", text[start:end + 1])
+            # An accent can still join a letter before the previous accent, so accents never start a span.
+            if not unicodedata.combining(following[0]) and joined == normalized + following:
+                break
+            end, normalized = end + 1, joined
+        characters += [(char, OriginalSpan(start, end, False)) for char in normalized if not INVISIBLE.match(char)]
+        start = end
+    for pattern, replacement in PII_PATTERNS:
+        current, kept, position = "".join(char for char, _ in characters), [], 0
+        for match in re.finditer(pattern, current, flags=re.IGNORECASE | re.DOTALL):
+            hidden = OriginalSpan(characters[match.start()][1].start, characters[match.end() - 1][1].end, True)
+            kept += characters[position:match.start()] + [(char, hidden) for char in replacement]
+            position = match.end()
+        characters = kept + characters[position:]
+    return "".join(char for char, _ in characters), [span for _, span in characters]

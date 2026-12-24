@@ -313,7 +313,7 @@ export function Header({
 
               <button
                 onClick={() => {
-                  exportChatAsPDF(messages, documents);
+                  void exportChatAsPDF(messages, documents);
                   setIsExportOpen(false);
                 }}
                 className="w-full flex items-center space-x-2 px-2.5 py-2 text-xs text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors text-left"

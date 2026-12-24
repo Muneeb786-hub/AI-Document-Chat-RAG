@@ -21,6 +21,20 @@ extracted text at ingestion. They are not PDF byte offsets, glyph positions, or 
 indices. PDF whitespace cleaning occurs before this coordinate system is established. The browser
 uses code-point slicing to highlight the exact cited text, including after emoji.
 
+## Settings
+
+| Setting | Default | Used for |
+| --- | --- | --- |
+| `CHUNK_SIZE`, `CHUNK_OVERLAP` | 1000, 150 | New and rebuilt documents. After a change, choose **Rebuild** for each existing document. |
+| `MAX_DOCUMENT_CHUNKS` | 10000 | The largest document that can be indexed |
+| `TOP_K_RETRIEVAL` | 4 | Questions, searches and extraction that name no `top_k` (1 to 20) |
+| `SIMILARITY_SCORE_THRESHOLD` | 0.6 | Any request that names no `score_threshold` (0 to 1) |
+
+Docker Compose passes these from `.env` to the backend, which refuses to start with an unusable value. The web page always
+sends the values from its own **Settings** (4 passages and threshold 0 at first), so the last two settings affect only API callers
+that leave them out. The threshold there applies to questions, comparison and extraction. The number of passages applies to
+questions; comparison takes 3 for each document and extraction 4.
+
 ## Index compatibility
 
 Collection identity now includes embedding provider/model, dimensions, chunker version, chunk size
@@ -105,7 +119,17 @@ crash recovery, deletion and authorization regressions run alongside these check
 ## Quotation-only live answers
 
 The [High-finding remediation](high-findings-remediation.md) adds a conservative completion gate:
-live chat/comparison output must be complete verbatim source quotations with the supplied labels,
+live chat output must be complete verbatim source quotations with the supplied labels,
 or the exact canonical refusal. Free-form generated claims are no longer accepted as completed
 grounded answers. This verifies quote fidelity, not relevance, truth or general semantic entailment.
+
+The provider receives each excerpt after Unicode normalization (NFKC) and masking of values such as email addresses, so
+quotations are looked up in that same text. An answer quoting "file" is accepted where the PDF has the joined letter "ﬁ",
+and one quoting `[REDACTED_EMAIL]` is accepted where an address was masked. Then:
+
+- The answer is shown in the source's own characters, because normalization can change meaning (10² becomes 102).
+- Masked values stay masked in the answer. A reply that names the real value is refused, because it was never sent.
+- Sentence boundaries are read from the original text. Snippets and character offsets always refer to the original.
+- A sentence that ends in a masked password or bearer token may still be refused, because masking can include its full stop.
+
 Structured extraction remains explicitly marked unverified context, not per-field support.

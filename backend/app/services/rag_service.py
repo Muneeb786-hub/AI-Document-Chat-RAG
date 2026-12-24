@@ -2,7 +2,7 @@ import asyncio
 import json
 import re
 from contextlib import nullcontext
-from typing import AsyncGenerator, Dict, List, Optional
+from typing import AsyncGenerator, Dict, List, Optional, Tuple
 from app.core.logging import logger
 from app.core.config import settings
 from app.core.exceptions import AppException, LLMServiceException
@@ -23,6 +23,11 @@ from app.services.citation_service import citation_service
 from app.services.answer_support import validate_quotations
 from app.core.security import redact_sensitive_pii
 from app.services.security_service import security_service
+
+def markdown_text(value: str) -> str:
+    """Escape a file name, which can hold any character, so that it reads as plain text in a Markdown answer."""
+    return re.sub(r"([\\`*\[\]<>&~]|(?<![^\W_])_|_(?![^\W_]))", r"\\\1", value)
+
 
 MAX_QUESTION = 1500  # The limit for a typed question.
 FOLLOW_UP_TIMEOUT = 15
@@ -101,27 +106,30 @@ class RAGService:
         """Convert retrieved document chunks into clean frontend citation pills."""
         return citation_service.generate_grounded_citations(chunks, query=query)
 
+    DEMO_HEADING = "**Demo mode — retrieved excerpts only; no AI answer was generated.**"
+    COMPARISON_HEADING = "**Retrieved excerpts only; no AI summary was requested.**"
     NO_EVIDENCE = "The provided document(s) do not contain sufficient information to answer this question."
 
-    def demo_excerpts(self, sources: List[ChatCitation]) -> str:
-        heading = "**Demo mode — retrieved excerpts only; no AI answer was generated.**"
+    def quoted_excerpts(self, sources: List[ChatCitation], heading: str) -> str:
         if not sources:
             return heading + "\n\n" + self.NO_EVIDENCE
         blocks = []
         for source in sources:
             # Quote source text as code so source-supplied Markdown cannot masquerade as answer references.
             fence = '`' * max(3, 1 + max((len(match[0]) for match in re.finditer(r'`+', source.snippet)), default=0))
-            blocks.append(f"[{source.label}] {source.doc_name}, page {source.page_number}:\n\n{fence}text\n{source.snippet}\n{fence}")
+            blocks.append(f"[{source.label}] {markdown_text(source.doc_name)}, page {source.page_number}:\n\n{fence}text\n{source.snippet}\n{fence}")
         return heading + "\n\n" + "\n\n".join(blocks)
 
-    def answer_citations(self, sources: List[ChatCitation], answer: str) -> List[ChatCitation]:
+    @staticmethod
+    def excerpt_citations(sources: List[ChatCitation]) -> List[ChatCitation]:
+        return [source.model_copy(update={'kind': 'quoted_excerpt'}) for source in sources]
+
+    def checked_answer(self, sources: List[ChatCitation], answer: str) -> Tuple[str, List[ChatCitation]]:
+        """The provider's answer in the wording of its sources, with the sources it refers to."""
         if answer.strip() == self.NO_EVIDENCE:
-            return []
-        if settings.APP_MODE == 'demo':
-            return [source.model_copy(update={'kind': 'quoted_excerpt'}) for source in sources]
+            return answer, []
         selected = citation_service.select_answer_citations(sources, answer)
-        validate_quotations(answer, selected)
-        return selected
+        return validate_quotations(answer, selected), selected
 
     FOLLOW_UP_PROMPT = (
         "Rewrite the last question so that it can be understood without the earlier questions.\n"
@@ -148,7 +156,7 @@ class RAGService:
         return text
 
     async def stream_rag_chat(self, query: str, document_ids: Optional[List[str]] = None,
-                              top_k: int = 4, score_threshold: Optional[float] = None,
+                              top_k: Optional[int] = None, score_threshold: Optional[float] = None,
                               temperature: Optional[float] = None, save=None,
                               earlier_questions: Optional[List[str]] = None, question=None) -> AsyncGenerator[str, None]:
         try:
@@ -180,26 +188,28 @@ class RAGService:
             yield "data: " + json.dumps({"error": {"code": "STREAM_ERROR", "message": "The response could not be completed. Please retry."}}) + "\n\n"
 
     async def query_rag_sync(self, query: str, document_ids: Optional[List[str]] = None,
-                             top_k: int = 4, score_threshold: Optional[float] = None,
+                             top_k: Optional[int] = None, score_threshold: Optional[float] = None,
                              temperature: Optional[float] = None) -> ChatQueryResponse:
         chunks, _ = await retrieval_service.retrieve_relevant_chunks(
             query=query, document_ids=document_ids, top_k=top_k, score_threshold=score_threshold,
         )
         sources = self.extract_citations(chunks, query)
         if settings.APP_MODE == "demo":
-            answer = self.demo_excerpts(sources)
+            answer, citations = self.quoted_excerpts(sources, self.DEMO_HEADING), self.excerpt_citations(sources)
         elif not sources:
-            answer = self.NO_EVIDENCE
+            answer, citations = self.NO_EVIDENCE, []
         else:
-            answer = await llm_service.generate_response(self.build_prompt_messages(query, citation_service.format_sources(sources)), temperature)
-        return ChatQueryResponse(query=query, answer=answer, citations=self.answer_citations(sources, answer) if sources else [], chunks=chunks)
+            reply = await llm_service.generate_response(self.build_prompt_messages(query, citation_service.format_sources(sources)), temperature)
+            answer, citations = self.checked_answer(sources, reply)
+        return ChatQueryResponse(query=query, answer=answer, citations=citations, chunks=chunks)
 
     async def extract_structured_json(
         self,
         query: str,
         document_ids: Optional[List[str]] = None,
-        top_k: int = 4,
+        top_k: Optional[int] = None,
         schema_type: str = "general_metrics",
+        score_threshold: Optional[float] = None,
     ) -> StructuredExtractionResponse:
         """Validate provider output; malformed output is an error, never a fabricated record."""
         if settings.APP_MODE == "demo":
@@ -209,6 +219,7 @@ class RAGService:
             query=query,
             document_ids=document_ids,
             top_k=top_k,
+            score_threshold=score_threshold,
         )
 
         if not chunks:
@@ -261,7 +272,8 @@ class RAGService:
         score_threshold: Optional[float] = None,
     ) -> DocumentCompareResponse:
         """
-        Execute cross-document comparative analysis between two or more documents.
+        Retrieve the passages of two or more documents side by side. No provider is asked for a summary: the
+        passages are the result, so a refused summary could only hide them.
         """
         accumulated_chunks: List[DocumentChunk] = []
         doc_names: List[str] = []
@@ -279,28 +291,13 @@ class RAGService:
                 d_name = chunks[0].doc_name
                 doc_names.append(d_name)
 
-        # 2. Extract citations
+        # 2. Label sources across the complete comparison, so identical filenames cannot collide.
         sources = self.extract_citations(accumulated_chunks, comparison_topic)
 
-        # Assign labels across the complete comparison so identical filenames cannot collide.
-        combined_context = citation_service.format_sources(sources)
-        comparison_prompt = (
-            f"Comparison Objective: {escape(redact_sensitive_pii(comparison_topic))}\n\n"
-            f"<document_context>\n{escape(redact_sensitive_pii(combined_context))}\n</document_context>\n\n"
-            "Compare the supplied excerpts and cite each factual finding with its [S<number>] label."
-        )
-
-        messages = [
-            {"role": "system", "content": self.GROUNDED_SYSTEM_PROMPT},
-            {"role": "user", "content": comparison_prompt},
-        ]
-
         if settings.APP_MODE == "demo":
-            summary_text = self.demo_excerpts(sources)
-        elif not accumulated_chunks:
-            summary_text = self.NO_EVIDENCE
+            summary = self.quoted_excerpts(sources, self.DEMO_HEADING)
         else:
-            summary_text = await llm_service.generate_response(messages)
+            summary = self.quoted_excerpts(sources, self.COMPARISON_HEADING) if sources else self.NO_EVIDENCE
         # Deterministic evidence matrix, not invented generated metric extraction.
         comparison_matrix = [ComparisonAspect(
             aspect='Retrieved source excerpts',
@@ -308,14 +305,13 @@ class RAGService:
                               or 'No matching evidence was retrieved.' for doc_id in document_ids},
             key_contrast='Source excerpts only; no inferred differences or missing values are fabricated.')]
 
-
         return DocumentCompareResponse(
             comparison_topic=comparison_topic,
-            summary=summary_text,
+            summary=summary,
             comparison_matrix=comparison_matrix,
             matrix_sources=sources,
             documents_analyzed=doc_names,
-            citations=self.answer_citations(sources, summary_text) if sources else [],
+            citations=self.excerpt_citations(sources),
         )
 
 

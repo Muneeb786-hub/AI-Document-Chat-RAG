@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   Trash2,
@@ -15,6 +15,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { DocumentItem } from '@/types/document';
+import { ModalFrame } from '@/components/common/ModalFrame';
 import type { ListState } from '@/hooks/useDocuments';
 import { MAX_COMPARED_DOCUMENTS, MAX_SELECTED_DOCUMENTS } from '@/lib/selection';
 import { formatBytes, formatTimeAgo } from '@/lib/utils';
@@ -53,6 +54,17 @@ export function DocumentList({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
+  // Closes by itself if the document disappears, or stops being deletable, while the question is open.
+  const confirming = documents.find((doc) => doc.id === confirmingId && doc.can_delete !== false && doc.status !== 'deleting');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const deleted = useRef<string | null>(null);
+  useEffect(() => {
+    // The button that had the focus goes away with its document, so keyboard users continue from the list.
+    if (!deleted.current || documents.some((doc) => doc.id === deleted.current)) return;
+    deleted.current = null;
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, [documents]);
+
   const selectionFull = selectedDocIds.length >= MAX_SELECTED_DOCUMENTS;
   const tooManyToCompare = selectedDocIds.length > MAX_COMPARED_DOCUMENTS;
 
@@ -66,7 +78,7 @@ export function DocumentList({
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
           <Layers className="w-4 h-4 text-indigo-400" />
-          <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+          <h2 ref={heading} tabIndex={-1} className="text-xs font-bold text-slate-200 uppercase tracking-wider">
             Document Corpus ({documents.length})
           </h2>
         </div>
@@ -229,16 +241,6 @@ export function DocumentList({
                   </div>
                 </div>
 
-                {confirmingId === doc.id && doc.can_delete !== false && doc.status !== 'deleting' && (
-                  <div role="group" aria-label={`Delete ${doc.original_filename || doc.filename}?`} className="mt-2 space-y-2 rounded-lg border border-red-500/30 bg-red-950/30 p-2 text-xs text-slate-200">
-                    <p role="alert">Delete this document? The file and any saved answers that used it are erased for good.</p>
-                    <div className="flex gap-2">
-                      <button type="button" disabled={doc.status === 'processing'} onClick={() => { setConfirmingId(null); void onDelete(doc.id); }} className="rounded-lg bg-red-700 px-3 py-1.5 hover:bg-red-600 disabled:opacity-50">Yes, delete</button>
-                      <button type="button" onClick={() => setConfirmingId(null)} className="rounded-lg border border-slate-700 px-3 py-1.5 hover:bg-slate-800">Keep</button>
-                    </div>
-                  </div>
-                )}
-
                 {/* Status Indicator */}
                 <div className="mt-2 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px]">
                   <span className="flex items-center text-slate-400 space-x-1">
@@ -256,6 +258,20 @@ export function DocumentList({
           })
         )}
       </div>
+
+      {confirming && (
+        <ModalFrame label={`Delete ${confirming.original_filename || confirming.filename}?`} onClose={() => setConfirmingId(null)} initialFocus="[data-keep]" className="w-[28rem] p-5">
+          <div className="space-y-4 text-sm">
+            <h2 className="font-semibold">Delete this document?</h2>
+            <p className="break-words text-slate-300">{confirming.original_filename || confirming.filename}</p>
+            <p className="text-slate-400">The file and any saved answers that used it are erased for good.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" data-keep onClick={() => setConfirmingId(null)} className="rounded-lg border border-slate-700 px-3 py-2 hover:bg-slate-800">Keep</button>
+              <button type="button" disabled={confirming.status === 'processing'} onClick={() => { deleted.current = confirming.id; setConfirmingId(null); void onDelete(confirming.id); }} className="rounded-lg bg-red-700 px-3 py-2 hover:bg-red-600 disabled:opacity-50">Yes, delete</button>
+            </div>
+          </div>
+        </ModalFrame>
+      )}
     </div>
   );
 }

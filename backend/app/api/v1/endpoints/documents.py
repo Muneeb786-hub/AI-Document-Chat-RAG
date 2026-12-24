@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, UploadFile, Depends, status, HTTPException
 from app.core.config import settings
 from app.core.logging import logger
 from app.core.exceptions import InvalidFileException
-from app.core.security import sanitize_filename
+from app.core.security import display_filename
 from app.services.pdf_service import pdf_service
 from app.core.rate_limiter import rate_limit_upload_dependency, rate_limit_chat_dependency
 from app.services.usage_service import CountedQuestion, counted_question
@@ -42,8 +42,8 @@ def get_document_store() -> Dict[str, DocumentItem]:
 async def upload_document(
     file: UploadFile = File(..., description="Multipart PDF file to process"),
 ) -> DocumentUploadResponse:
-    # 1. Sanitize filename and validate extension
-    original_filename = sanitize_filename(file.filename or "uploaded_document.pdf")
+    # 1. Clean the displayed filename and validate extension
+    original_filename = display_filename(file.filename or "uploaded_document.pdf")
     if not original_filename.lower().endswith(".pdf"):
         raise InvalidFileException("Unsupported file type. Only PDF documents are allowed.")
 

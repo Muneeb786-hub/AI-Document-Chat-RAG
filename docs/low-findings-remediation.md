@@ -23,9 +23,10 @@ retrieves that owner's vote. There is no public feedback dashboard or cross-user
 
 **Compare Selected** now opens a real evidence table. Every document has its own immutable ID column,
 even when filenames are identical. Cells contain retrieved source excerpts and supplied citation labels;
-missing evidence is explicit. Matrix citations are separate from the subset cited by a live summary.
+missing evidence is explicit. No AI summary is requested in any
+mode, so none can be refused or cost money: `summary` lists the same retrieved excerpts and says so.
 This is a retrieved-evidence matrix, not generated quantitative extraction or an inferred differences
-report. It remains usable in offline demo mode. Normal live summary failures still fail visibly.
+report. It remains usable in offline demo mode.
 
 **OCR remains unsupported deliberately.** The upload control states that text-searchable PDFs are
 required; empty/scanned documents continue to fail visibly and retain the normal retry/delete path.

@@ -3,6 +3,7 @@ import hashlib
 import re
 from typing import List, Optional
 from app.core.exceptions import LLMServiceException, VectorStoreException
+from app.core.security import sanitize_filename
 from app.models.schemas import ChatCitation, DocumentChunk
 from app.services.chunking_service import CHUNKING_VERSION
 
@@ -67,8 +68,9 @@ class CitationService:
 
     @staticmethod
     def format_sources(sources: List[ChatCitation]) -> str:
+        # A file name is chosen by whoever uploads the file, so only its restricted form enters a prompt.
         return '\n\n---\n\n'.join(
-            f'[{source.label}] [Source: {source.doc_name} | Page {source.page_number}] '
+            f'[{source.label}] [Source: {sanitize_filename(source.doc_name)} | Page {source.page_number}] '
             f'(document {source.doc_id}; extracted-page characters {source.char_start}:{source.char_end})\n{source.snippet}'
             for source in sources
         )

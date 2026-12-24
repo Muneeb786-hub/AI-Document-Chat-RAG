@@ -69,6 +69,10 @@ Workspaces and roles in accounts mode:
   a slow upload cannot outlast the person's access.
 - Invitations are for one email address, work once, expire after 72 hours, and stop working when the admin
   who made them loses that role. They can create an account but never set an existing person's password.
+- An invitation is also how someone with an account joins another workspace. They open the link while signed in, choose
+  **Join workspace**, and switch with the workspace menu at the top of the page. **Account** lists their workspaces and says this.
+- There is no way to create a workspace in the application. Each one is made with its first admin during
+  [setup](deployment.md#accounts), so that only the operator decides who gets storage and limits of their own.
 - An invitation does not prove that the person owns the email address, because no email is sent.
 - Indexed text without a document record stays unavailable, because its workspace is unknown.
 - Requests count toward a limit per person and one four times larger per workspace.
@@ -106,7 +110,8 @@ Usage limits in accounts mode, for each workspace:
 | Documents kept now | 100 | `WORKSPACE_MAX_DOCUMENTS` |
 | Storage used by those documents | 500 MB | `WORKSPACE_MAX_STORAGE_MB` |
 
-- An answer, comparison or extraction counts as one question, including any follow-up rewriting. Plain search and
+- An answer, comparison or extraction counts as one question, including any follow-up rewriting. A comparison counts although
+  it asks for no written answer. Plain search and
   demo answers do not count.
 - A question that fails does not count. One that the person stops does, because the work was already under way.
   If the server crashes, an unfinished question stops counting after 15 minutes.

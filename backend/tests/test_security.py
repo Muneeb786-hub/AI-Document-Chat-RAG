@@ -9,6 +9,7 @@ from app.main import app
 from tests.conftest import AUTH_HEADERS
 from app.core.config import settings
 from app.core.security import (
+    display_filename,
     sanitize_filename,
     validate_pdf_objects,
     validate_pdf_safety,
@@ -280,3 +281,26 @@ def test_text_that_mentions_a_script_name_is_accepted():
         document.set_toc([[1, 'Using (see /JS) safely', 1]])
         content = document.tobytes(use_objstms=1)
     pdf_service.validate_bytes(content)
+
+
+@pytest.mark.parametrize('sent,shown,stored', [
+    ('QA-\u65e5\u672c\u8a9e.pdf', 'QA-\u65e5\u672c\u8a9e.pdf', 'QA-___.pdf'),
+    ('Quarterly report (final).pdf', 'Quarterly report (final).pdf', 'Quarterly_report__final_.pdf'),
+    ('Re\u0301sume\u0301.pdf', 'R\u00e9sum\u00e9.pdf', 'R_sum_.pdf'),
+    ('../../etc/\u65e5\u672c.pdf', '\u65e5\u672c.pdf', '__.pdf'),
+    ('..\\..\\windows\\\u00e9t\u00e9.pdf', '\u00e9t\u00e9.pdf', '_t_.pdf'),
+    ('invoice\u202efdp.exe.pdf', 'invoicefdp.exe.pdf', 'invoicefdp.exe.pdf'),
+    ('line\r\nbreak\x00\x1b.pdf', 'line break.pdf', 'line_break.pdf'),
+    ('\ud800lone.pdf', 'lone.pdf', 'lone.pdf'),
+    ('..', 'document.pdf', 'document.pdf'),
+    ('\u200b/', 'document.pdf', 'document.pdf'),
+])
+def test_display_names_stay_readable_and_stored_names_stay_restricted(sent, shown, stored):
+    assert display_filename(sent) == shown
+    assert sanitize_filename(shown) == stored
+    shown.encode('utf-8')
+
+
+def test_long_display_names_keep_their_extension():
+    name = display_filename('\u65e5' * 400 + '.pdf')
+    assert len(name) == 180 and name.endswith('\u65e5.pdf')

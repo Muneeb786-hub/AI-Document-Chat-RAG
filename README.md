@@ -73,17 +73,17 @@ Results of 24 December 2026. The badge above shows the current state of `main`.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 548 passed, 1 skipped |
-| Frontend unit tests | 37 passed |
+| Backend tests | 598 passed, 1 skipped |
+| Frontend unit tests | 39 passed |
 | Lint, type check and production build | Passed without warnings |
-| Browser flows | 11 with access tokens, 8 with accounts and 4 for the guided demo passed; 8 skipped |
+| Browser flows | 12 with access tokens, 8 with accounts and 5 for the guided demo passed; 10 skipped |
 | Offline retrieval evaluation | All required evidence in the first two results: 16 questions, plus 9 in other languages |
 | Container checks | Restart, account migration, isolation and deletion passed |
 | Known Python advisories | 13 findings under temporary exceptions that end 8 January 2027; [no fixed releases exist](docs/advisory-review.md) |
 
-The skips are intentional. One backend test checks PDF process limits on macOS and another on Linux, so each system skips one. Four browser
-flows run at desktop size only: two accounts flows use a one-time link and change a shared password, and the file-drop and dictation
-flows do not depend on screen size. That is 4 flows × 2 other sizes.
+The skips are intentional. One backend test checks PDF process limits on macOS and another on Linux, so each system skips one. Five browser
+flows run once, on desktop: two accounts flows use a one-time link and change a shared password, the file-drop and dictation
+flows do not depend on screen size, and the deletion and export flow sets four screen sizes itself. That is 5 flows × 2 other sizes.
 
 ```sh
 # From backend/, in a Python 3.12 virtual environment

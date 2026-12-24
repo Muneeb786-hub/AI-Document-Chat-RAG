@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.exceptions import DocumentProcessingException, DocumentStorageException, InvalidFileException
 from app.core.identity import Member, require_scope, system_scope
 from app.core.logging import logger
+from app.core.security import sanitize_filename
 from app.models.schemas import DocumentItem
 from app.services.chunking_service import chunking_service
 from app.services.document_repository import DocumentRepository, document_repository
@@ -167,7 +168,7 @@ class DocumentService:
     async def ingest(self, content: bytes, original_filename: str) -> DocumentItem:
         doc_id = str(uuid.uuid4())
         document = DocumentItem(
-            id=doc_id, filename=f'{doc_id}_{original_filename}', original_filename=original_filename,
+            id=doc_id, filename=f'{doc_id}_{sanitize_filename(original_filename)}', original_filename=original_filename,
             file_size_bytes=len(content), page_count=0, status='processing',
             content_sha256=hashlib.sha256(content).hexdigest(),
         )

@@ -130,4 +130,5 @@ async def extract_structured_data(payload: StructuredExtractionRequest, question
             document_ids=payload.document_ids,
             top_k=payload.top_k,
             schema_type=payload.schema_type,
+            score_threshold=payload.score_threshold,
         )
