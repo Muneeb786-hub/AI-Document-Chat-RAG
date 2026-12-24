@@ -6,7 +6,6 @@ import { ChatMessage as ChatMessageType, Citation } from '@/types/chat';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
 import type { ListState } from '@/hooks/useDocuments';
-import { buttonClass, quietButtonClass } from '@/components/accounts/forms';
 
 interface ChatContainerProps {
   messages: ChatMessageType[];
@@ -72,8 +71,8 @@ function GettingStarted({ documentCount, listState, canWrite, onOpenDocuments, o
         {text && <p className="text-sm text-slate-400">{text}</p>}
       </div>
       <div className="flex flex-wrap justify-center gap-3">
-        {documentCount > 0 && <button onClick={onSelectAll} className={buttonClass}>Select all documents</button>}
-        {(documentCount > 0 || (canWrite && listState === 'ready')) && <button onClick={onOpenDocuments} className={documentCount > 0 ? quietButtonClass : buttonClass}>Open documents</button>}
+        {documentCount > 0 && <button onClick={onSelectAll} className="btn primary">Select all documents</button>}
+        {(documentCount > 0 || (canWrite && listState === 'ready')) && <button onClick={onOpenDocuments} className={documentCount > 0 ? 'btn line' : 'btn primary'}>Open documents</button>}
       </div>
     </section>
   );

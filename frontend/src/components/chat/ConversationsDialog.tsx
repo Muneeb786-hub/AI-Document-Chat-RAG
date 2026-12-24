@@ -1,7 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { buttonClass, ErrorText, Field, quietButtonClass, useAction } from '@/components/accounts/forms';
-import { ModalFrame } from '@/components/common/ModalFrame';
+import { Ellipsis } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ErrorText, Field, useAction } from '@/components/accounts/forms';
+import { Menu } from '@/components/common/Menu';
+import { DialogHead, ModalFrame } from '@/components/common/ModalFrame';
 import {
   ConversationSummary, deleteConversation, fetchConversation, fetchConversations, renameConversation, SavedConversation,
 } from '@/lib/conversations';
@@ -12,57 +15,59 @@ export function ConversationsDialog({ onOpen, onDeleted, onClose }: {
   const [items, setItems] = useState<ConversationSummary[] | null>(null);
   const [editing, setEditing] = useState<{ id: string; title: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const { busy, error, setError, run } = useAction();
   useEffect(() => {
     fetchConversations().then(setItems, err => setError(err instanceof Error ? err.message : 'Conversations could not be loaded.'));
   }, [setError]);
 
+  /** The buttons of a finished rename or deletion disappear, so focus goes back to the row, or to the list without it. */
+  const finish = (id: string, change: () => void) => {
+    flushSync(() => { change(); setEditing(null); setDeleting(null); });
+    (list.current?.querySelector<HTMLElement>(`[data-row="${id}"] [aria-haspopup]`) ?? list.current)?.focus();
+  };
+
   return (
-    <ModalFrame label="Your conversations" onClose={onClose} className="w-[40rem] p-6">
-      <div className="space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold">Your conversations</h2>
-            <p className="text-sm text-slate-400">Only you can read these. Workspace admins cannot.</p>
-          </div>
-          <button onClick={onClose} className={quietButtonClass}>Close</button>
-        </div>
+    <ModalFrame label="Conversations" onClose={onClose} className="d-conv">
+      <DialogHead title="Conversations" closeLabel="Close conversations" onClose={onClose}>Only you can read these. Workspace admins cannot.</DialogHead>
+      <div className="dlg-body">
         <ErrorText>{error}</ErrorText>
-        {!items && !error && <p role="status" className="text-sm text-slate-400">Loading conversations…</p>}
-        {items?.length === 0 && <p className="text-sm text-slate-400">No saved conversations yet. Your next answer starts one.</p>}
-        <ul className="divide-y divide-slate-800">
+        {!items && !error && <p role="status" className="small muted">Loading conversations…</p>}
+        {items?.length === 0 && <p className="small muted">No saved conversations yet. Your next answer starts one.</p>}
+        <ul ref={list} tabIndex={-1} aria-label="Saved conversations" className="rows">
           {items?.map(item => (
-            <li key={item.id} className="py-3">
+            <li key={item.id} data-row={item.id}>
               {editing?.id === item.id ? (
-                <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+                <form className="form inline" onSubmit={event => {
                   event.preventDefault();
                   void run(async () => {
                     const { title } = await renameConversation(item.id, editing.title);
-                    setItems(items.map(other => other.id === item.id ? { ...other, title } : other)); setEditing(null);
+                    finish(item.id, () => setItems(items.map(other => other.id === item.id ? { ...other, title } : other)));
                   });
                 }}>
-                  <div className="min-w-0 flex-1 basis-56"><Field label="Title" required autoFocus maxLength={80} value={editing.title} onChange={event => setEditing({ id: item.id, title: event.target.value })} /></div>
-                  <button disabled={busy} className={buttonClass}>Save</button>
-                  <button type="button" onClick={() => setEditing(null)} className={quietButtonClass}>Cancel</button>
+                  <Field label="Title" required autoFocus maxLength={80} value={editing.title} onChange={event => setEditing({ id: item.id, title: event.target.value })} />
+                  <button disabled={busy} className="btn primary">Save</button>
+                  <button type="button" onClick={() => finish(item.id, () => {})} className="btn">Cancel</button>
                 </form>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="min-w-0 flex-1 basis-56">
-                    <button disabled={busy} onClick={() => void run(async () => onOpen(await fetchConversation(item.id)))} className="max-w-full break-words text-left text-sm text-indigo-300 hover:underline">{item.title}</button>
-                    <p className="text-xs text-slate-400">{new Date(item.updated_at * 1000).toLocaleString()}</p>
-                  </div>
-                  {deleting === item.id ? <>
-                    <button disabled={busy} className="rounded-lg bg-red-700 px-3 py-2 text-sm hover:bg-red-600 disabled:opacity-50" onClick={() => void run(async () => {
-                      await deleteConversation(item.id);
-                      setItems(items.filter(other => other.id !== item.id)); setDeleting(null); onDeleted(item.id);
-                    })}>Yes, delete</button>
-                    <button onClick={() => setDeleting(null)} className={quietButtonClass}>Keep</button>
-                  </> : <>
-                    <button aria-label={`Rename ${item.title}`} onClick={() => setEditing({ id: item.id, title: item.title })} className={quietButtonClass}>Rename</button>
-                    <button aria-label={`Delete ${item.title}`} onClick={() => setDeleting(item.id)} className={quietButtonClass}>Delete</button>
-                  </>}
+              ) : <>
+                <div>
+                  <button type="button" disabled={busy} onClick={() => void run(async () => onOpen(await fetchConversation(item.id)))} className="btn text title">{item.title}</button>
+                  <p className="tiny muted">{new Date(item.updated_at * 1000).toLocaleString()}</p>
                 </div>
-              )}
+                {deleting === item.id ? <>
+                  <button type="button" autoFocus onClick={() => finish(item.id, () => {})} className="btn line">Keep</button>
+                  <button type="button" disabled={busy} className="btn danger" onClick={() => void run(async () => {
+                    await deleteConversation(item.id);
+                    onDeleted(item.id);
+                    finish(item.id, () => setItems(items.filter(other => other.id !== item.id)));
+                  })}>Yes, delete</button>
+                </> : (
+                  <Menu label={`Actions for ${item.title}`} className="btn sq" items={[
+                    { label: 'Rename', onSelect: () => setEditing({ id: item.id, title: item.title }) },
+                    { label: 'Delete', danger: true, onSelect: () => setDeleting(item.id) },
+                  ]}><Ellipsis aria-hidden className="icon" /></Menu>
+                )}
+              </>}
             </li>
           ))}
         </ul>

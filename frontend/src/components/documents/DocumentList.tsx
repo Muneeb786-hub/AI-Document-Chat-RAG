@@ -260,15 +260,15 @@ export function DocumentList({
       </div>
 
       {confirming && (
-        <ModalFrame label={`Delete ${confirming.original_filename || confirming.filename}?`} onClose={() => setConfirmingId(null)} initialFocus="[data-keep]" className="w-[28rem] p-5">
-          <div className="space-y-4 text-sm">
-            <h2 className="font-semibold">Delete this document?</h2>
-            <p className="break-words text-slate-300">{confirming.original_filename || confirming.filename}</p>
-            <p className="text-slate-400">The file and any saved answers that used it are erased for good.</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" data-keep onClick={() => setConfirmingId(null)} className="rounded-lg border border-slate-700 px-3 py-2 hover:bg-slate-800">Keep</button>
-              <button type="button" disabled={confirming.status === 'processing'} onClick={() => { deleted.current = confirming.id; setConfirmingId(null); void onDelete(confirming.id); }} className="rounded-lg bg-red-700 px-3 py-2 hover:bg-red-600 disabled:opacity-50">Yes, delete</button>
-            </div>
+        <ModalFrame label={`Delete ${confirming.original_filename || confirming.filename}?`} onClose={() => setConfirmingId(null)} initialFocus="[data-keep]" className="d-confirm">
+          <div className="dlg-head"><div><h2>Delete this document?</h2></div></div>
+          <div className="dlg-body small">
+            <p className="name">{confirming.original_filename || confirming.filename}</p>
+            <p className="muted mt-2">The file and any saved answers that used it are erased for good.</p>
+          </div>
+          <div className="dlg-foot">
+            <button type="button" data-keep onClick={() => setConfirmingId(null)} className="btn line">Keep</button>
+            <button type="button" disabled={confirming.status === 'processing'} onClick={() => { deleted.current = confirming.id; setConfirmingId(null); void onDelete(confirming.id); }} className="btn danger">Yes, delete</button>
           </div>
         </ModalFrame>
       )}

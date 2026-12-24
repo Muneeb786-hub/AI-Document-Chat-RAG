@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ChatContainer } from '@/components/chat/ChatContainer';
 import { DocumentViewer } from '@/components/documents/DocumentViewer';
 import { CommandPalette } from '@/components/common/CommandPalette';
-import { SettingsModal } from '@/components/settings/SettingsModal';
+import { SettingsDialog } from '@/components/settings/SettingsDialog';
 import { WorkspaceGate } from '@/components/layout/WorkspaceGate';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useChatStream } from '@/hooks/useChatStream';
@@ -16,21 +16,16 @@ import { MAX_COMPARED_DOCUMENTS } from '@/lib/selection';
 import { ComparisonPanel } from '@/components/documents/ComparisonPanel';
 import { ConversationsDialog } from '@/components/chat/ConversationsDialog';
 import type { Role } from '@/lib/api';
+import type { Access } from '@/lib/access';
+import { NARROW, useMedia } from '@/lib/media';
 import { ModalFrame } from '@/components/common/ModalFrame';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 
-function subscribeNarrow(callback:()=>void) {
-  const query=window.matchMedia('(max-width:1023px)');
-  query.addEventListener('change',callback);
-  return () => query.removeEventListener('change',callback);
-}
-function getNarrow() { return window.matchMedia('(max-width:1023px)').matches; }
-
 export default function Home() {
-  return <WorkspaceGate>{session => <Workspace demoMode={session.mode === 'demo'} role={session.role} />}</WorkspaceGate>;
+  return <WorkspaceGate>{(session, access) => <Workspace demoMode={session.mode === 'demo'} role={session.role} access={access} />}</WorkspaceGate>;
 }
 
-function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
+function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role; access: Access }) {
   // Token modes have no roles. The server enforces roles; this only hides actions that would be refused.
   const canWrite = role !== 'reader';
   const signedIn = role !== undefined;
@@ -52,7 +47,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
     handleRetry,
   } = useDocuments();
 
-  const narrow = useSyncExternalStore(subscribeNarrow,getNarrow,()=>false);
+  const narrow = useMedia(NARROW);
   const [comparisonIds,setComparisonIds] = useState<string[] | null>(null);
   const [ragSettings, setRagSettings] = useState<RAGSettings>(DEFAULT_RAG_SETTINGS);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -199,7 +194,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
 
         {/* Right Drawer: Document & Grounding Inspector */}
         {isInspectorOpen && (
-          narrow ? <ModalFrame label="Source inspector" onClose={closeInspector} initialFocus="[role=tab][aria-selected=true]" className="fixed inset-y-0 left-auto right-0 m-0 p-0 w-[min(100vw,24rem)] h-dvh max-h-dvh max-w-full rounded-none">
+          narrow ? <ModalFrame label="Source inspector" onClose={closeInspector} initialFocus="[role=tab][aria-selected=true]" className="sheet fixed inset-y-0 left-auto right-0 m-0 p-0 w-[min(100vw,24rem)] h-dvh max-h-dvh max-w-full rounded-none">
             <DocumentViewer key={`${activePreviewDoc?.id}:${activeCitation?.id}`} demoMode={demoMode} document={activePreviewDoc} activeCitation={activeCitation} scoreThreshold={ragSettings.scoreThreshold} onClose={closeInspector} />
           </ModalFrame> : <aside aria-label="Source inspector" className="w-96 shrink-0 h-full">
             <DocumentViewer
@@ -239,13 +234,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
         onExportJson={() => exportChatAsJSON(messages, documents)}
       />}
 
-      {/* RAG Engine Parameters Tuning Modal */}
-      {isSettingsOpen && <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={ragSettings}
-        onSaveSettings={(newSettings) => setRagSettings(newSettings)}
-      />}
+      {isSettingsOpen && <SettingsDialog access={access} settings={ragSettings} onApply={setRagSettings} onClose={() => setIsSettingsOpen(false)} />}
     </div>
   );
 }

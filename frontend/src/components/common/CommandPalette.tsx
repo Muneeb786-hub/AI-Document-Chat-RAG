@@ -67,8 +67,8 @@ export function CommandPalette({
     },
     {
       id: 'open-settings',
-      title: 'Tune RAG Engine Parameters',
-      subtitle: 'Adjust Top-K, similarity threshold, and temperature',
+      title: 'Open settings',
+      subtitle: 'Adjust search, and manage your account and workspace',
       icon: Sliders,
       color: 'text-amber-400',
       action: () => {
@@ -146,7 +146,7 @@ export function CommandPalette({
   if (!isOpen) return null;
 
   return (
-    <ModalFrame label="Command palette" onClose={onClose} initialFocus="input" className="mt-24 w-[36rem] rounded-2xl border-slate-800 bg-slate-900 p-0 shadow-2xl">
+    <ModalFrame label="Command palette" onClose={onClose} initialFocus="input" className="d-palette">
       <div
         onKeyDown={handleKeyDown}
       >

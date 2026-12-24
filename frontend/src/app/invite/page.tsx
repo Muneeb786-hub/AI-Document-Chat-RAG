@@ -1,7 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { buttonClass, Card, ErrorText, Field, NewPasswordForm, quietButtonClass, useAction } from '@/components/accounts/forms';
+import { Card, ErrorText, Field, NewPasswordForm, useAction } from '@/components/accounts/forms';
 import { MISSING_LINK } from '@/components/accounts/PasswordLinkPage';
 import { SignInForm } from '@/components/accounts/SignInForm';
 import { enableAccounts } from '@/lib/api';
@@ -38,16 +38,16 @@ export default function InvitePage() {
 
   if (!token || error) return (
     <Card title="Join a workspace">
-      {token === '' && <p className="text-sm text-slate-400">{MISSING_LINK}</p>}
+      {token === '' && <p className="small muted">{MISSING_LINK}</p>}
       <ErrorText>{error}</ErrorText>
     </Card>
   );
-  if (!invitation) return <Card title="Join a workspace"><p role="status" className="text-sm text-slate-400">Opening your invitation…</p></Card>;
+  if (!invitation) return <Card title="Join a workspace"><p role="status" className="small muted">Opening your invitation…</p></Card>;
 
   const role = ROLES.find(item => item.value === invitation.role)!;
   return (
     <Card title={`Join ${invitation.workspace}`}>
-      <p className="text-sm text-slate-300">{invitation.email} is invited as {role.label.toLowerCase()}. {role.description}.</p>
+      <p className="small name">{invitation.email} is invited as {role.label.toLowerCase()}. {role.description}.</p>
       {!invitation.has_account ? (
         <NewPasswordForm submitLabel="Create account and join" email={invitation.email} onSubmit={async password => {
           await acceptInvitation(token, name, password);
@@ -59,17 +59,17 @@ export default function InvitePage() {
       ) : account?.email === invitation.email ? (
         <>
           <ErrorText>{joining.error}</ErrorText>
-          <button disabled={joining.busy} onClick={() => void joining.run(join)} className={`${buttonClass} w-full`}>Join workspace</button>
+          <button disabled={joining.busy} onClick={() => void joining.run(join)} className="btn primary">Join workspace</button>
         </>
       ) : account ? (
         <>
-          <p className="text-sm text-slate-400">You are signed in as {account.email}. Sign out to use this invitation.</p>
+          <p className="small muted">You are signed in as {account.email}. Sign out to use this invitation.</p>
           <ErrorText>{joining.error}</ErrorText>
-          <button disabled={joining.busy} onClick={() => void joining.run(async () => { await signOut(); setAccount(null); })} className={quietButtonClass}>Sign out</button>
+          <button disabled={joining.busy} onClick={() => void joining.run(async () => { await signOut(); setAccount(null); })} className="btn line">Sign out</button>
         </>
       ) : (
         <>
-          <p className="text-sm text-slate-400">You already have an account. Sign in to join.</p>
+          <p className="small muted">You already have an account. Sign in to join.</p>
           <SignInForm email={invitation.email} onSignedIn={join} />
         </>
       )}

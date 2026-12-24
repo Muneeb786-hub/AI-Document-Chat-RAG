@@ -23,6 +23,12 @@ async function signIn(page: Page, account: typeof maya) {
   await expect(page.getByRole('option', { name: account.workspace })).toHaveCount(1);
   await expect(page.getByText('DEMO MODE')).toBeVisible();
 }
+/** On a phone, Settings lists its sections first. */
+async function openSettings(page: Page, section: string) {
+  await button(page, 'Settings').click();
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: section, exact: true }).click();
+}
+const closeSettings = (page: Page) => button(page, 'Close settings').click();
 async function ask(page: Page, question: string) {
   await page.getByRole('textbox', { name: 'Your question' }).fill(question);
   await page.keyboard.press('Enter');
@@ -86,10 +92,14 @@ test('a reader can ask, but cannot change documents or read the admin\'s convers
   await expect(button(page, /^S1 lyra-incident-response\.pdf p\.1$/)).toBeVisible();
   await button(page, 'Expand Document Sidebar (Cmd+B)').click();
   await expect(page.getByText('lyra-backup-policy.pdf', { exact: true }).first()).toBeVisible();
-  for (const name of ['Upload PDF', 'Delete Document', 'Rebuild Index', 'Members']) await expect(button(page, name)).toHaveCount(0);
+  for (const name of ['Upload PDF', 'Delete Document', 'Rebuild Index']) await expect(button(page, name)).toHaveCount(0);
   await picture(page, 'reader-desktop');
+  await button(page, 'Settings').click();
+  await expect(button(page, 'Usage & Plans')).toBeVisible();
+  await expect(button(page, 'Members')).toHaveCount(0);
+  await closeSettings(page);
   await button(page, 'Conversations').click();
-  const saved = page.getByRole('dialog', { name: 'Your conversations' });
+  const saved = page.getByRole('dialog', { name: 'Conversations' });
   await expect(button(page, 'Who acknowledges a severity 1 incident within 15 minutes?')).toBeVisible();
   await expect(saved.getByText('Lyra production backups')).toHaveCount(0);
 });
@@ -114,31 +124,31 @@ test('the other workspace sees only its own documents, meets its limit and lifts
   await expect(page.getByRole('alert').filter({ hasText: 'limit of 10 documents' })).toBeVisible();
   await picture(page, 'limit-desktop');
 
-  await button(page, 'Account').click();
+  await openSettings(page, 'Usage & Plans');
   const usage = page.getByRole('region', { name: 'Workspace usage' });
   await expect(usage.getByText('Limit reached.')).toBeVisible();
   await button(page, 'Switch to Pro').click();
   await expect(usage.getByText('10 of 100', { exact: true })).toBeVisible();
   await page.getByRole('region', { name: 'Simulated billing' }).scrollIntoViewIfNeeded();
   await picture(page, 'billing-desktop');
-  await button(page, 'Close').click();
+  await closeSettings(page);
   await upload();
   await expect(page.getByRole('heading', { name: 'Document Corpus (11)' })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'limit' })).toHaveCount(0);
 
   // Going back to Free deletes nothing.
-  await button(page, 'Account').click();
+  await openSettings(page, 'Usage & Plans');
   await button(page, 'Cancel plan').click();
   await button(page, 'End billing period').click();
   await expect(usage.getByText('11 of 10', { exact: true })).toBeVisible();
-  await button(page, 'Close').click();
+  await closeSettings(page);
   await expect(page.getByRole('heading', { name: 'Document Corpus (11)' })).toBeVisible();
 });
 
 test('an invited person joins a second workspace, sees only its documents there, and can leave it', async ({ page, browser }) => {
   await signIn(page, omar);
-  await button(page, 'Members').click();
-  const members = page.getByRole('dialog', { name: 'Workspace members' });
+  await openSettings(page, 'Members');
+  const members = page.getByRole('dialog', { name: 'Settings' });
   await members.getByLabel('Email', { exact: true }).fill(maya.email);
   await members.getByLabel('Role', { exact: true }).selectOption('reader');
   await button(page, 'Create link').click();
@@ -147,11 +157,11 @@ test('an invited person joins a second workspace, sees only its documents there,
   const context = await browser.newContext({ baseURL: 'http://localhost:3002' });
   const invited = await context.newPage();
   await signIn(invited, maya);
-  await button(invited, 'Account').click();
+  await openSettings(invited, 'Workspace');
   const workspaces = invited.getByRole('region', { name: 'Your workspaces' });
-  await expect(workspaces.getByRole('listitem')).toHaveText([`${maya.workspace}, admin (open now)`]);
+  await expect(workspaces.getByRole('listitem')).toHaveText([`${maya.workspace}AdminOpen now`]);
   await expect(workspaces).toContainText(`ask one of its admins to invite ${maya.email}`);
-  await button(invited, 'Close').click();
+  await closeSettings(invited);
 
   await invited.goto(link);
   await button(invited, 'Join workspace').click();
@@ -160,20 +170,25 @@ test('an invited person joins a second workspace, sees only its documents there,
   await button(invited, 'Expand Document Sidebar (Cmd+B)').click();
   await expect(invited.getByText('orion-backup-policy.pdf', { exact: true })).toBeVisible();
   await expect(invited.getByText(/^lyra-/)).toHaveCount(0);
-  for (const name of ['Upload PDF', 'Delete Document', 'Members']) await expect(button(invited, name)).toHaveCount(0);
+  for (const name of ['Upload PDF', 'Delete Document']) await expect(button(invited, name)).toHaveCount(0);
   await button(invited, 'Conversations').click();
   await expect(invited.getByText('No saved conversations yet')).toBeVisible();
-  await button(invited, 'Close').click();
+  await button(invited, 'Close conversations').click();
 
-  await menu.selectOption({ label: maya.workspace });
-  await expect(button(invited, 'Members')).toBeVisible();
+  // Open the other workspace from Settings, then come back with the menu.
+  await openSettings(invited, 'Workspace');
+  await button(invited, `Open ${maya.workspace}`).click();
+  await expect(menu.locator('option:checked')).toHaveText(maya.workspace);
+  await openSettings(invited, 'Members');
+  await closeSettings(invited);
   await button(invited, 'Expand Document Sidebar (Cmd+B)').click();
   await expect(invited.getByText('lyra-backup-policy.pdf', { exact: true })).toBeVisible();
   await expect(invited.getByText(/^orion-/)).toHaveCount(0);
 
   await menu.selectOption({ label: omar.workspace });
+  await expect(menu.locator('option:checked')).toHaveText(omar.workspace);
+  await openSettings(invited, 'Workspace');
   await expect(button(invited, 'Members')).toHaveCount(0);
-  await button(invited, 'Account').click();
   await expect(workspaces.getByRole('listitem')).toHaveCount(2);
   await button(invited, 'Leave workspace').click();
   await button(invited, 'Yes, leave').click();

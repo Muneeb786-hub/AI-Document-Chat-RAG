@@ -21,14 +21,20 @@ async function signIn(page: Page, email: string, value = password) {
   await page.getByLabel('Password', { exact: true }).fill(value);
   await button(page, 'Sign in').click();
 }
+/** On a phone, Settings lists its sections first. */
+async function openSettings(page: Page, section: string) {
+  await button(page, 'Settings').click();
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: section, exact: true }).click();
+}
+const closeSettings = (page: Page) => button(page, 'Close settings').click();
 async function invite(page: Page, email: string, role: string) {
-  await button(page, 'Members').click();
-  const dialog = page.getByRole('dialog', { name: 'Workspace members' });
+  await openSettings(page, 'Members');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByLabel('Email', { exact: true }).fill(email);
   await dialog.getByLabel('Role', { exact: true }).selectOption(role);
   await button(page, 'Create link').click();
   const link = await dialog.getByLabel('Invitation link').inputValue();
-  await button(page, 'Close').click();
+  await closeSettings(page);
   return link;
 }
 const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -49,9 +55,9 @@ test('activate the first admin, sign in, and stay signed in after a reload', asy
   await expect(page.getByRole('alert').filter({ hasText: 'incorrect' })).toBeVisible();
   await page.getByLabel('Password', { exact: true }).fill(password);
   await button(page, 'Sign in').click();
-  await expect(button(page, 'Members')).toBeVisible();
+  await expect(button(page, 'Settings')).toBeVisible();
   await page.reload();
-  await expect(button(page, 'Members')).toBeVisible();
+  await expect(button(page, 'Settings')).toBeVisible();
   expect(await page.evaluate(() => document.cookie + JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('session=');
 });
 
@@ -68,8 +74,11 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await expect(reader.getByRole('heading', { name: /^Join / })).toBeVisible();
   await reader.getByLabel('Your name').fill('Synthetic Reader');
   await choosePassword(reader, password, 'Create account and join');
-  await expect(button(reader, 'Account')).toBeVisible();
-  await expect(button(reader, 'Members')).toHaveCount(0);
+  await button(reader, 'Settings').click();
+  const sections = reader.getByRole('navigation', { name: 'Settings' });
+  await expect(sections.getByRole('button', { name: 'Usage & Plans', exact: true })).toBeVisible();
+  await expect(sections.getByRole('button', { name: 'Members', exact: true })).toHaveCount(0);
+  await closeSettings(reader);
   expect(await fitsWidth(reader)).toBe(true);
   await button(reader, 'Expand Document Sidebar (Cmd+B)').click();
   await expect(reader.getByText('demo_transformer_excerpt.pdf', { exact: true }).first()).toBeVisible();
@@ -83,10 +92,12 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   // The answer survives a reload, for this person only.
   await reader.reload();
   await button(reader, 'Conversations').click();
-  const saved = reader.getByRole('dialog', { name: 'Your conversations' });
-  await saved.getByRole('button', { name: 'Rename What does multi-head attention project?' }).click();
+  const saved = reader.getByRole('dialog', { name: 'Conversations' });
+  await saved.getByRole('button', { name: 'Actions for What does multi-head attention project?' }).click();
+  await reader.getByRole('menuitem', { name: 'Rename' }).click();
   await saved.getByLabel('Title').fill('Attention notes');
   await button(reader, 'Save').click();
+  await expect(saved.getByRole('button', { name: 'Actions for Attention notes' })).toBeFocused();
   expect(await fitsWidth(reader)).toBe(true);
   await button(reader, 'Attention notes').click();
   await reader.getByRole('button', { name: /^S1 demo_transformer_excerpt/ }).click();
@@ -114,16 +125,17 @@ test('invite a reader, who can ask but not change documents, then remove them', 
 
   await button(page, 'Conversations').click();
   await expect(page.getByText('No saved conversations yet')).toBeVisible();
-  await button(page, 'Close').click();
+  await button(page, 'Close conversations').click();
   await button(reader, 'Conversations').click();
-  await button(reader, 'Delete Attention notes').click();
+  await button(reader, 'Actions for Attention notes').click();
+  await reader.getByRole('menuitem', { name: 'Delete' }).click();
   await button(reader, 'Yes, delete').click();
   await expect(reader.getByText('No saved conversations yet')).toBeVisible();
-  await button(reader, 'Close').click();
+  await button(reader, 'Close conversations').click();
   await expect(reader.getByRole('button', { name: /^S1 / })).toHaveCount(0);
 
   // Every member sees the workspace totals, without costs or other people's counts.
-  await button(reader, 'Account').click();
+  await openSettings(reader, 'Usage & Plans');
   const usage = reader.getByRole('region', { name: 'Workspace usage' });
   await expect(usage.getByText(/^0 of [\d,]+$/)).toBeVisible();
   await expect(usage.getByText(/^[1-9]\d* of [\d,]+$/)).toBeVisible();
@@ -133,14 +145,14 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await expect(usage).not.toContainText('$');
   await expect(usage).not.toContainText(admin);
   expect(await fitsWidth(reader)).toBe(true);
-  await button(reader, 'Close').click();
+  await closeSettings(reader);
 
   // The same link cannot be used again.
   const second = await context.newPage();
   await second.goto(link);
   await expect(second.getByRole('alert').filter({ hasText: 'already used' })).toBeVisible();
 
-  await button(page, 'Members').click();
+  await openSettings(page, 'Members');
   await button(page, `Remove ${email}`).click();
   await button(page, 'Yes, remove').click();
   await expect(page.getByText(email)).toHaveCount(0);
@@ -155,7 +167,7 @@ test('an admin runs a simulated subscription from upgrade to expiry', async ({ p
   const outside: string[] = [];
   page.on('request', request => { if (new URL(request.url()).hostname !== 'localhost') outside.push(request.url()); });
   await signIn(page, admin);
-  await button(page, 'Account').click();
+  await openSettings(page, 'Usage & Plans');
   const usage = page.getByRole('region', { name: 'Workspace usage' });
   const billing = page.getByRole('region', { name: 'Simulated billing' });
   await expect(billing.getByText('nothing is charged')).toBeVisible();
@@ -176,7 +188,7 @@ test('an admin runs a simulated subscription from upgrade to expiry', async ({ p
 
   // The plan is stored on the server, so it survives a reload.
   await page.reload();
-  await button(page, 'Account').click();
+  await openSettings(page, 'Usage & Plans');
   await expect(usage.getByText('Plan: Pro')).toBeVisible();
   await button(page, 'Cancel plan').click();
   await expect(billing.getByRole('status')).toContainText('Cancelled');
@@ -194,22 +206,24 @@ test('the last admin is protected, and changing a password ends other sessions',
   const context = await browser.newContext({ baseURL: 'http://localhost:3002' });
   const elsewhere = await context.newPage();
   await signIn(elsewhere, admin);
-  await expect(button(elsewhere, 'Members')).toBeVisible();
+  await expect(button(elsewhere, 'Settings')).toBeVisible();
   await signIn(page, admin);
-  await button(page, 'Members').click();
-  const dialog = page.getByRole('dialog', { name: 'Workspace members' });
+  await openSettings(page, 'Members');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByLabel(`Role of ${admin}`).selectOption('reader');
   await expect(dialog.getByRole('alert')).toContainText('at least one active admin');
+  await dialog.getByRole('button', { name: 'Workspace', exact: true }).click();
   await dialog.getByLabel('Workspace name').fill('Research team');
   await button(page, 'Rename').click();
   await expect(page.getByRole('option', { name: 'Research team' })).toHaveCount(1);
+  await closeSettings(page);
 
   for (const [from, to] of [[password, replacement], [replacement, password]]) {
-    await button(page, 'Account').click();
+    await openSettings(page, 'Profile');
     await page.getByLabel('Current password').fill(from);
     await choosePassword(page, to, 'Change password');
     await expect(page.getByRole('status').filter({ hasText: 'Password changed.' })).toBeVisible();
-    await button(page, 'Close').click();
+    await closeSettings(page);
   }
   await button(elsewhere, 'Load Sample Document').click();
   await expect(elsewhere.getByRole('status').filter({ hasText: 'Your session ended' })).toBeVisible();

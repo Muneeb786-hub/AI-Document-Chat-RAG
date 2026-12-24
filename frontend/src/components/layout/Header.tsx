@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   Sparkles,
   Database,
@@ -17,8 +17,6 @@ import {
   ChevronDown,
   Search,
   Sliders,
-  Palette,
-  Check,
 } from 'lucide-react';
 import { checkBackendHealth } from '@/lib/api';
 import { ChatMessage } from '@/types/chat';
@@ -37,19 +35,6 @@ interface HeaderProps {
   onOpenConversations?: () => void;
 }
 
-const THEMES = [
-  { id: 'obsidian', name: 'Obsidian Cyan', color: 'bg-cyan-400', border: 'border-cyan-500/40' },
-  { id: 'emerald', name: 'Midnight Emerald', color: 'bg-emerald-400', border: 'border-emerald-500/40' },
-  { id: 'violet', name: 'Deep Violet', color: 'bg-violet-400', border: 'border-violet-500/40' },
-];
-
-function subscribeTheme(callback: () => void) {
-  window.addEventListener('storage', callback);
-  window.addEventListener('theme-change', callback);
-  return () => { window.removeEventListener('storage', callback); window.removeEventListener('theme-change', callback); };
-}
-function getTheme() { return localStorage.getItem('rag-palette-theme') || 'obsidian'; }
-
 export function Header({
   documentCount,
   selectedCount,
@@ -63,11 +48,8 @@ export function Header({
 }: HeaderProps) {
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [isThemeOpen, setIsThemeOpen] = useState(false);
-  const currentTheme = useSyncExternalStore(subscribeTheme, getTheme, () => 'obsidian');
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
-  const themeMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     async function verifyHealth() {
@@ -79,25 +61,11 @@ export function Header({
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', currentTheme);
-  }, [currentTheme]);
-
-  const handleThemeChange = (themeId: string) => {
-    localStorage.setItem('rag-palette-theme', themeId);
-    window.dispatchEvent(new Event('theme-change'));
-    document.documentElement.setAttribute('data-theme', themeId);
-    setIsThemeOpen(false);
-  };
-
   // Close menus on click outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
         setIsExportOpen(false);
-      }
-      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target as Node)) {
-        setIsThemeOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -201,49 +169,8 @@ export function Header({
         </div>
       </div>
 
-      {/* Actions: Palette Theme, Settings, Export, Clear, Source */}
+      {/* Actions: Settings, Export, Clear, Source */}
       <div className="flex items-center space-x-2">
-        {/* Theme Palette Switcher Dropdown */}
-        <div className="relative" ref={themeMenuRef} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setIsThemeOpen(false);themeMenuRef.current?.querySelector('button')?.focus();}}}>
-          <button
-            type="button"
-            onClick={() => { setIsThemeOpen((prev) => !prev); setIsExportOpen(false); }}
-            aria-label="Switch theme palette" aria-expanded={isThemeOpen} aria-controls="theme-options"
-            className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-lg transition-all shadow-sm"
-            title="Switch Theme Palette"
-          >
-            <Palette className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="hidden sm:inline capitalize text-[11px]">
-              {currentTheme}
-            </span>
-          </button>
-
-          {isThemeOpen && (
-            <div id="theme-options" className="absolute right-0 mt-2 w-48 rounded-xl bg-slate-900 border border-slate-800 shadow-xl p-1.5 z-50 space-y-1 backdrop-blur-md">
-              <div className="px-2.5 py-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                Theme Palette
-              </div>
-              {THEMES.map((theme) => (
-                <button
-                  key={theme.id}
-                  onClick={() => handleThemeChange(theme.id)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 text-xs rounded-lg transition-colors text-left ${
-                    currentTheme === theme.id
-                      ? 'bg-indigo-600/20 text-white border border-indigo-500/30'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center space-x-2">
-                    <span className={`w-2.5 h-2.5 rounded-full ${theme.color}`} />
-                    <span>{theme.name}</span>
-                  </div>
-                  {currentTheme === theme.id && <Check className="w-3.5 h-3.5 text-indigo-400" />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
         {onOpenConversations && (
           <button
             type="button"
@@ -262,7 +189,7 @@ export function Header({
             type="button"
             onClick={onOpenSettings}
             className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-lg transition-all shadow-sm"
-            title="Tune RAG Parameters" aria-label="Settings"
+            aria-label="Settings"
           >
             <Sliders className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden md:inline">Settings</span>
@@ -272,7 +199,7 @@ export function Header({
         {/* Export Dropdown */}
         <div className="relative" ref={exportMenuRef} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setIsExportOpen(false);exportMenuRef.current?.querySelector('button')?.focus();}}}>
           <button
-            onClick={() => { setIsExportOpen((prev) => !prev); setIsThemeOpen(false); }}
+            onClick={() => { setIsExportOpen((prev) => !prev); }}
             aria-label="Export conversation" aria-expanded={isExportOpen} aria-controls="export-options"
             disabled={!hasMessages}
             className={`flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-all shadow-sm ${
