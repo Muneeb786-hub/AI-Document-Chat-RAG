@@ -15,11 +15,13 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { DocumentItem } from '@/types/document';
+import type { ListState } from '@/hooks/useDocuments';
 import { MAX_COMPARED_DOCUMENTS, MAX_SELECTED_DOCUMENTS } from '@/lib/selection';
 import { formatBytes, formatTimeAgo } from '@/lib/utils';
 
 interface DocumentListProps {
   documents: DocumentItem[];
+  listState: ListState;
   selectedDocIds: string[];
   selectionNotice: string | null;
   activePreviewDoc: DocumentItem | null;
@@ -35,6 +37,7 @@ interface DocumentListProps {
 
 export function DocumentList({
   documents,
+  listState,
   selectedDocIds,
   selectionNotice,
   activePreviewDoc,
@@ -134,10 +137,13 @@ export function DocumentList({
         {filteredDocs.length === 0 ? (
           <div className="text-center py-8 px-4 border border-dashed border-slate-800/80 rounded-xl bg-slate-900/20">
             <FileText className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
-            <p className="text-xs font-medium text-slate-400">No documents in corpus</p>
-            <p className="text-[11px] text-slate-600 mt-0.5">
-              {canWrite ? 'Upload a PDF or load the demo spec to begin RAG queries.' : 'Ask an editor or admin to add documents.'}
-            </p>
+            {documents.length > 0 ? <p className="text-xs text-slate-400">No document name matches your search.</p>
+              : listState !== 'ready' ? <p role="status" className="text-xs text-slate-400">{listState === 'loading' ? 'Loading documents…' : 'Documents could not be loaded. Reload the page to try again.'}</p> : <>
+                <p className="text-xs font-medium text-slate-400">No documents yet</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {canWrite ? 'Upload a searchable PDF to start asking questions.' : 'Ask an editor or admin to add documents.'}
+                </p>
+              </>}
           </div>
         ) : (
           filteredDocs.map((doc) => {
@@ -184,13 +190,9 @@ export function DocumentList({
                       >
                         {doc.original_filename || doc.filename}
                       </p>
-                      <div className="flex items-center space-x-2 text-[10px] text-slate-500 mt-1">
-                        <span>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'}</span>
-                        <span>•</span>
-                        <span>{doc.chunk_count} chunks</span>
-                        <span>•</span>
-                        <span>{formatBytes(doc.file_size_bytes)}</span>
-                      </div>
+                      <p className="text-[10px] text-slate-400 mt-1">
+                        {doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {doc.chunk_count} {doc.chunk_count === 1 ? 'chunk' : 'chunks'} · {formatBytes(doc.file_size_bytes)}
+                      </p>
                     </div>
                   </div>
 
@@ -211,7 +213,7 @@ export function DocumentList({
 
                     {canWrite && (doc.can_retry || doc.status === 'ready') && <button
                       onClick={() => onRetry(doc.id)}
-                      className="p-1.5 rounded-lg text-amber-300 hover:bg-amber-500/10"
+                      className="p-1.5 rounded-lg text-xs text-amber-300 hover:bg-amber-500/10"
                       title={doc.status === 'ready' ? 'Rebuild Index' : 'Retry Ingestion'}
                     >{doc.status === 'ready' ? 'Rebuild' : 'Retry'}</button>}
                     {doc.can_delete !== false && <button

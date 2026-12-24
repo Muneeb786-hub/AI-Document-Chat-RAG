@@ -3,36 +3,39 @@ import { DocumentItem } from '@/types/document';
 import { fetchDocuments, uploadPdf, deleteDocumentApi, loadSampleDocumentApi, retryDocumentApi } from '@/lib/api';
 import { EMPTY_SELECTION, pruneSelection, removeFromSelection, selectAdded, selectAll, toggleSelection } from '@/lib/selection';
 
+export type ListState = 'loading' | 'failed' | 'ready';
+
 export function useDocuments() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [activePreviewDoc, setActivePreviewDoc] = useState<DocumentItem | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [uploadingFiles, setUploadingFiles] = useState<{ filename: string; progress: number }[]>([]);
+  const [listState, setListState] = useState<ListState>('loading');
+  const [uploadingFiles, setUploadingFiles] = useState<{ filename: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const revision = useRef(0);
   const pendingOperations = useRef(new Set<string>());
 
   const refreshDocuments = useCallback(async () => {
-    setIsLoading(true);
     const startedAt = revision.current;
     try {
       const docs = await fetchDocuments();
+      setListState('ready');
       if (startedAt !== revision.current) return;
       setDocuments(docs);
       setSelection(current => pruneSelection(current, docs));
       setActivePreviewDoc(current => docs.find(doc => doc.id === current?.id) || null);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to load documents.'); }
-    finally { setIsLoading(false); }
+    } catch (err) { setListState('failed'); setError(err instanceof Error ? err.message : 'Unable to load documents.'); }
   }, []);
 
   useEffect(() => {
     let active = true;
     const startedAt = revision.current;
-    fetchDocuments().then(docs => { if (active && startedAt === revision.current) setDocuments(docs); })
-      .catch(err => { if (active) setError(err instanceof Error ? err.message : 'Unable to load documents.'); })
-      .finally(() => { if (active) setIsLoading(false); });
+    fetchDocuments().then(docs => {
+      if (!active) return;
+      setListState('ready');
+      if (startedAt === revision.current) setDocuments(docs);
+    }).catch(err => { if (active) { setListState('failed'); setError(err instanceof Error ? err.message : 'Unable to load documents.'); } });
     return () => { active = false; };
   }, []);
 
@@ -52,20 +55,17 @@ export function useDocuments() {
   const handleUpload = async (file: File) => {
     revision.current += 1;
     setError(null);
-    // Indeterminate stage only; no invented parsing/indexing progress.
-    setUploadingFiles(prev => [...prev, { filename: file.name, progress: 0 }]);
+    setUploadingFiles(prev => [...prev, { filename: file.name }]);
     try { addDocument(await uploadPdf(file)); }
     catch (err) {
       await refreshDocuments();
       setError(err instanceof Error ? err.message : 'Upload failed.');
-      throw err;
     } finally { setUploadingFiles(prev => prev.filter(item => item.filename !== file.name)); }
   };
   const handleLoadSample = async () => {
-    setIsLoading(true); setError(null);
+    setError(null);
     try { addDocument(await loadSampleDocumentApi()); }
     catch (err) { await refreshDocuments(); setError(err instanceof Error ? err.message : 'Sample loading failed.'); }
-    finally { setIsLoading(false); }
   };
   const handleDelete = async (id: string) => {
     if (pendingOperations.current.has(id)) return;
@@ -91,7 +91,7 @@ export function useDocuments() {
     finally { pendingOperations.current.delete(id); }
   };
   return {
-    documents, selectedDocIds: selection.ids, selectionNotice: selection.notice, activePreviewDoc, isLoading, uploadingFiles, error, setActivePreviewDoc,
+    documents, selectedDocIds: selection.ids, selectionNotice: selection.notice, activePreviewDoc, listState, uploadingFiles, error, setActivePreviewDoc,
     toggleDocumentSelection: (id: string) => {
       if (documents.find(doc => doc.id === id)?.searchable === false) return;
       setSelection(current => toggleSelection(current, id));

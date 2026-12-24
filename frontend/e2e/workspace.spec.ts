@@ -1,6 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
 const token = process.env.WORKSPACE_ACCESS_TOKEN;
 if (!token) throw new Error('Use a disposable demo workspace and set WORKSPACE_ACCESS_TOKEN');
 const api = 'http://localhost:8008/api/v1';
@@ -65,16 +63,8 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
     expect((await request.get(`http://localhost:8008${votePath}`,{headers})).status()).toBe(404);
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth',await page.locator('html').evaluate(element=>element.clientWidth));
 
-    if (process.env.PORTFOLIO_SCREENSHOTS === '1' && info.project.name === 'desktop') {
-      const folder = resolve('../docs/screenshots'); mkdirSync(folder,{recursive:true});
-      await page.screenshot({path:resolve(folder,'workspace-desktop.png'),animations:'disabled'});
-    }
     await source.click();
     await expect(page.locator('mark')).toHaveText('Lyra production backups are retained for 30 days.');
-    if (process.env.PORTFOLIO_SCREENSHOTS === '1') {
-      const folder = resolve('../docs/screenshots'); mkdirSync(folder,{recursive:true});
-      await page.screenshot({path:resolve(folder,`citation-${info.project.name}.png`),animations:'disabled'});
-    }
     const sourceTab = page.getByRole('tab', {name:'Source text',exact:true});
     await expect(sourceTab).toBeFocused(); await sourceTab.press('End');
     await expect(page.getByRole('tab',{name:'JSON',exact:true})).toBeFocused();
@@ -125,7 +115,7 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
 });
 
 
-test('same-named documents stay separate in the evidence comparison table', async ({page,request},info)=>{
+test('same-named documents stay separate in the evidence comparison table', async ({page,request})=>{
   const headers={Authorization:`Bearer ${token}`};
   const ids:string[]=[];
   try {
@@ -146,10 +136,6 @@ test('same-named documents stay separate in the evidence comparison table', asyn
     await expect(dialog.getByRole('table')).toContainText('30 days');
     await expect(dialog.getByRole('table')).toContainText('14 days');
     for (const id of ids) await expect(dialog.getByRole('columnheader').filter({hasText:id})).toBeVisible();
-    if (process.env.PORTFOLIO_SCREENSHOTS === '1' && info.project.name === 'desktop') {
-      const folder = resolve('../docs/screenshots'); mkdirSync(folder,{recursive:true});
-      await page.screenshot({path:resolve(folder,'comparison-desktop.png'),animations:'disabled'});
-    }
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Compare Selected (2)',exact:true})).toBeFocused();

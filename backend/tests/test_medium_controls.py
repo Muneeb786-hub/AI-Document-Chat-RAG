@@ -272,6 +272,18 @@ async def test_embedded_storage_never_uses_vulnerable_http_orjson_paths(tmp_path
     assert service.repository.ready_ids(service.vectors.COLLECTION_NAME) == []
 
 
+def test_the_application_never_loads_the_chroma_server_or_its_http_clients(tmp_path):
+    """The accepted Chroma advisories are in its server, so docs/advisory-review.md depends on this staying true."""
+    code = ("import sys, app.main; print([name for name in sys.modules if name.startswith("
+            "('chromadb.server', 'chromadb.api.fastapi', 'chromadb.api.async_fastapi', 'sentence_transformers'))])")
+    environment = os.environ | {'APP_MODE': 'demo', 'ACCESS_MODE': 'token', 'WORKSPACE_ACCESS_TOKEN': 'x' * 40, 'OPENAI_API_KEY': '',
+                                'CHROMA_PERSIST_DIRECTORY': str(tmp_path / 'vectors'), 'UPLOAD_DIRECTORY': str(tmp_path / 'uploads')}
+    result = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1], env=environment,
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == '[]'
+
+
 @pytest.mark.parametrize('secret',[
     'github_pat_'+('a'*32), 'ghp_'+('b'*32), 'xoxb-'+('12a-'*12),
     'postgresql://user:private-password@database.local/app',

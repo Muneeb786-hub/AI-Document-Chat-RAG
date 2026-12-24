@@ -1,189 +1,121 @@
-# Document retrieval workspace
+# AI Document Chat
 
 [![Test and build](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/workflows/ci.yml)
 
-A PDF knowledge workspace built with **Next.js 16, React 19, FastAPI, SQLite and ChromaDB**.
-It demonstrates durable document ingestion, scoped retrieval, inspectable source references and
-failure-safe streaming—not just a chat interface around an upload button.
+Ask questions about your PDFs and check every answer against the exact passage it came from. Built with **Next.js 16, React 19,
+TypeScript, FastAPI, SQLite and ChromaDB**, with accounts, team workspaces, usage limits and simulated billing.
 
-**Portfolio scope:** a tested, self-hostable application with one backend writer. In accounts mode people
-sign in, belong to workspaces, and have a role in each. The simpler token modes share one corpus or give
-each configured credential a private one. This is not a deployed multi-tenant enterprise service.
+This is a portfolio project that you can run yourself. It has not been deployed, and nothing is for sale.
 
-![Demo workspace with a real retrieved source excerpt](docs/screenshots/workspace-desktop.png)
+![A question answered with quoted passages from three synthetic PDFs](docs/screenshots/workspace-desktop.png)
 
-*Actual local demo-mode capture using a synthetic policy PDF. Demo answers are literal retrieved
-excerpts, not generated model answers. No customer documents or provider keys are used.*
+*Demo mode with synthetic documents. Demo answers are passages quoted word for word, not written by a model.*
 
-## What works
+**[Five-minute walkthrough](docs/demo-walkthrough.md)** · **[Case study](docs/case-study.md)** · [Screenshots](docs/screenshots/README.md) · [Architecture](docs/architecture.md)
 
-- Upload PDFs, retain source files and SQLite metadata, and index page-aware source spans in Chroma.
-- Recover interrupted ingestion/deletion, retry failed documents and explicitly rebuild older indexes.
-- Restrict retrieval to selected ready documents and recheck results against concurrent deletion.
-- Select up to 20 documents per question and up to 10 per comparison; the workspace explains these limits before a request is sent.
-- Rerank a bounded vector candidate pool using exact query coverage; retain original cosine scores.
-- Inspect exact page-relative Unicode offsets and highlighted snippets through stable source labels.
-- Stream live-provider answers with source-reference validation; surface outages and incomplete streams.
-- Sign in with accounts, switch workspaces, invite people, and give each a reader, editor or admin role.
-- Reopen, rename, export or delete your own saved conversations; nobody else in the workspace can read them.
-- Limit each workspace's monthly questions, documents and storage, and cap provider spending for the whole server.
-- Demonstrate Free, Pro and Team plans with simulated billing. Nothing is sold or charged.
-- Or use access tokens: one shared corpus, or personal credentials with private corpora.
-- Compare retrieved evidence by document ID and save private, client-reported response feedback.
-- Parse PDFs in bounded child processes, with Linux syscall confinement in the supported containers.
-- Use isolated **demo mode** for lexical retrieval and quoted excerpts with no provider calls.
-- Export Markdown, JSON or escaped print output; use keyboard upload and source-inspector navigation.
-- Diagnose failures with server request IDs and bounded local service timing/outcome logs.
-- Back up/restore an offline workspace and optionally bind snapshots to a verified release identity.
+## Try it for free
 
-Live natural-language answers and comparisons now accept only validated source quotations or refusal.
-Comparison tables contain retrieved excerpts, not inferred metrics. Structured extraction is
-schema-validated but explicitly unverified at the field-support level. **OCR and general semantic
-claim verification are not implemented.** Quotation validation checks source fidelity; it does not
-prove question relevance or real-world truth. In accounts mode conversations are saved privately for each
-person; in token modes chat history stays in the browser tab. Feedback does not store questions or answers.
-
-## Try it without provider costs
-
-Prerequisites: Docker Desktop/Engine with Compose. Local development and CI use Python 3.12 and Node 22.
-These commands use demo mode and standard local containers; they do not provision cloud resources.
+You need Docker with Compose, and Python 3.9 or later. No provider key is needed, and no paid call is possible.
 
 ```sh
 git clone https://github.com/Muneeb786-hub/AI-Document-Chat-RAG.git
 cd AI-Document-Chat-RAG
-export APP_MODE=demo
-export OPENAI_API_KEY=
-export WORKSPACE_ACCESS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-docker compose up --build -d --wait --wait-timeout 180
+python3 scripts/demo.py start
 ```
 
-Open **http://localhost:3002** and enter the token from your local shell. Keep it private; do not put it
-in a URL, screenshot, browser storage or `NEXT_PUBLIC_` variable. Token access is memory-only and
-clears on reload. The API is at **http://localhost:8008**; both Compose ports bind to loopback.
+Open **http://localhost:3002** and sign in with an account from `.demo/accounts.json`. The script prepares two separate workspaces, three
+disposable accounts and synthetic PDFs, in storage of its own. It is safe to run again. `python3 scripts/demo.py remove` deletes it all.
 
-Upload a text PDF or load the synthetic sample through the sidebar. Ask a question and select a source
-label to inspect its exact excerpt. Follow the [five-minute demo walkthrough](docs/demo-walkthrough.md).
+To run it with your own documents, follow [Deployment](docs/deployment.md). Never run `docker compose down --volumes` on data you want to keep.
 
-```sh
-docker compose down
-```
+## What it does
 
-This starts token mode, which needs no setup. To try sign-in, workspaces and roles instead, follow
-[Set up accounts](docs/deployment.md#accounts).
+- **Answers with sources.** Live answers must be exact quotations from the documents, or a refusal. Each source opens at its page with the passage highlighted.
+- **Documents that survive failures.** Uploads, rebuilds and deletions recover after a crash, and PDFs are parsed in limited child processes.
+- **Workspaces and roles.** Readers ask, editors add documents, and admins manage people. Every request is checked on the server.
+- **Private saved conversations.** Reopen, rename, export or delete them. Even admins cannot read someone else's.
+- **Limits that hold under load.** Questions, documents and storage are counted in the same transaction that uses them.
+- **Simulated plans.** Upgrades, failed payments, cancellation and expiry, [clearly labelled as simulated](docs/access-model.md#simulated-plans-and-billing).
+- **Spending control.** Paid AI calls are off until the operator sets both a switch and [a monthly ceiling](docs/deployment.md#provider-spending).
+- **Operations.** Offline backup and restore, migrations that verify every record, request IDs, dependency and image scans, and signed release manifests.
 
-Named volumes persist. **Do not use `down --volumes` on valuable data.** Token mode requires a token
-even in demo mode. Live mode requires deliberate `APP_MODE=live`, explicit `ALLOW_EXTERNAL_AI=true` consent and an OpenAI key. Paid calls stay off until you also set
-`PAID_AI_ENABLED=true` and a monthly ceiling, as [Provider spending](docs/deployment.md#provider-spending) explains. Live mode can
-incur provider charges and is not needed for the portfolio demo. Set the browser-reachable API URL
-before building the frontend. See [deployment and restore instructions](docs/deployment.md).
+| Exact source | Reader's view |
+| --- | --- |
+| ![The cited passage highlighted in the source inspector](docs/screenshots/citation-desktop.png) | ![A reader has no upload or delete controls](docs/screenshots/reader-desktop.png) |
+| **Limit reached** | **Simulated plans** |
+| ![An upload refused at ten documents](docs/screenshots/limit-desktop.png) | ![Usage and plans labelled as simulated](docs/screenshots/billing-desktop.png) |
 
-## Inspect the evidence
-
-![Exact source highlighting in the desktop inspector](docs/screenshots/citation-desktop.png)
-
-The inspector shows indexed extracted text, not a rendering of the original PDF. Offsets are Unicode
-code points in extracted page text, with an exclusive end. Legacy indexes require an explicit rebuild;
-the application does not silently regenerate embeddings on startup.
-
-[All screenshots and capture instructions](docs/screenshots/README.md) ·
-[Phone capture](docs/screenshots/citation-phone.png) ·
-[Evidence comparison](docs/screenshots/comparison-desktop.png) ·
-[Final technical audit and remaining risks](docs/final-technical-audit.md)
-
-## Architecture and engineering decisions
+## Architecture
 
 ```mermaid
 flowchart LR
-  Browser[Next.js workspace] -->|Session cookie or token / HTTP and SSE| API[FastAPI]
-  API --> Journal[SQLite lifecycle journal]
-  API --> Files[Persistent source PDFs]
-  API --> Extract[PyMuPDF page text and bounded chunks]
-  Extract --> Embed[Explicit demo or live embeddings]
-  Embed --> Vectors[Persistent Chroma index]
-  Vectors --> Scope[Ready-document checks and reranking]
-  Scope --> Sources[Exact excerpts and source labels]
-  Sources --> Output[Demo quotations or live generation]
-  Output --> Browser
+  Browser[Next.js] -->|Session cookie, HTTP and SSE| Access[FastAPI: session, role, workspace]
+  Access --> Meta[(SQLite: accounts, documents, conversations, limits)]
+  Access -->|Upload| Parse[Limited PDF process]
+  Parse --> Chunks[Chunks with page and character ranges]
+  Chunks --> Vectors[(Embedded Chroma)]
+  Access -->|Question| Search[Search and rerank this workspace's ready documents]
+  Meta --> Search
+  Vectors --> Search
+  Search --> Sources[Labelled exact passages]
+  Sources -->|Demo| Quote[Quote the passages]
+  Sources -->|Live, off by default| Model[Model, then quotation check]
+  Quote --> Browser
+  Model --> Browser
 ```
 
-| Decision | Why it matters | Evidence |
-| --- | --- | --- |
-| SQLite lifecycle journal plus source files | Documents survive process restarts; failed operations remain visible | [Document lifecycle](docs/document-lifecycle.md) |
-| Versioned embedding/chunk collections | Incompatible or legacy indexes cannot masquerade as current evidence | [Retrieval contract](docs/retrieval.md) |
-| Exact source spans, not prefix guessing | Repeated passages and Unicode retain accurate coordinates | [Chunker](backend/app/services/chunking_service.py) |
-| Explicit live/demo separation | Provider errors cannot become fake successful answers | [RAG service](backend/app/services/rag_service.py) |
-| Single writer and scoped eligibility | Recovery and deletion preserve a consistent searchable corpus | [Workspace lock](backend/app/core/workspace_lock.py) |
-| Clean-checkout release manifests | Bind review and test evidence to a specific source state | [Release provenance](docs/p5-roadmap.md) |
+One backend process owns all storage. That keeps limits and deletion in simple transactions, and means it does not scale horizontally.
+The [case study](docs/case-study.md) explains this and the other main decisions.
 
-[Architecture](docs/architecture.md) · [Threat model](docs/security.md) ·
-[Access-model decision](docs/access-model.md) · [Operational diagnostics](docs/p3-roadmap.md)
+## Test results
 
-## Verification
+Results of 24 December 2026. The badge above shows the current state of `main`.
+
+| Check | Result |
+| --- | --- |
+| Backend tests | 507 passed, 1 skipped |
+| Frontend unit tests | 34 passed |
+| Lint, type check and production build | Passed without warnings |
+| Browser flows | 9 with access tokens, 8 with accounts and 4 for the guided demo passed; 4 skipped |
+| Offline retrieval evaluation | All required evidence in the first two results: 16 questions, plus 9 in other languages |
+| Container checks | Restart, account migration, isolation and deletion passed |
+| Known Python advisories | 13 findings under temporary exceptions that end 8 January 2027; [no fixed releases exist](docs/advisory-review.md) |
+
+The skips are intentional. One backend test checks PDF process limits on macOS and another on Linux, so each system skips one. Two accounts
+flows run at desktop size only, because they use a one-time link and change a shared password; that is 2 flows × 2 other sizes.
 
 ```sh
-# Backend, from backend/ in an isolated virtual environment
+# From backend/, in a Python 3.12 virtual environment
 python -m pip install -r requirements.txt
-python -m pip check
-python -m operations.dependencies
 python -m pytest -q tests
 python -m evaluation.run --output /tmp/retrieval-report.json
 
-# Frontend, from frontend/
+# From frontend/, with Node 22
 npm ci
-npm audit --audit-level=high
-npm test
-npm run lint
-npm run build
+npm test && npm run lint && npm run build
 
-# Browser acceptance: requires a disposable running demo stack and its token
+# The guided demo in a browser, from frontend/ right after "python3 scripts/demo.py reset"
 npx playwright install chromium
-npm run test:e2e
-
-# The same for accounts, from the repository root: migrates a disposable stack, then runs its browser flows
-COMPOSE_PROJECT_NAME=accounts-smoke-local APP_MODE=demo python scripts/accounts_smoke.py /tmp/accounts-admin.tsv
-(cd frontend && E2E_ACCOUNTS=1 ACCOUNTS_LINKS_FILE=/tmp/accounts-admin.tsv npm run test:e2e)
+E2E_DEMO=1 npm run test:e2e
 ```
 
-Verified runtime baseline [`d88a9d3`](https://github.com/Muneeb786-hub/AI-Document-Chat-RAG/actions/runs/48805757017)
-passed **297 backend tests, 14 frontend regressions and six Chromium flows** at desktop, tablet and
-phone widths. CI additionally checks dependency consistency, release manifests, Docker builds,
-non-root users, authentication, restart persistence and deletion. Test counts are a dated baseline,
-not a coverage percentage; use the latest successful `main` Actions run for the published release.
-CI also produces Python/image advisory reports, image SBOMs and a post-gate source-manifest attestation.
-Known dependency exceptions and unpatched OS findings remain; passing CI does not mean vulnerability-free.
+[The CI workflow](.github/workflows/ci.yml) has the remaining commands.
 
-The versioned [evaluation dataset](backend/evaluation/dataset.json) contains 16 synthetic questions
-with annotated evidence and separate development/acceptance reports, plus nine supplemental
-Spanish/French/German cases. Offline generation is scripted
-for contract tests. **Live-model answer accuracy has not been measured.** The strict alias scorer
-is not a general semantic-entailment judge. See [evaluation definitions and limits](docs/evaluation.md).
+## Limitations
 
-## Remaining production requirements
+- **Live-model accuracy has not been measured.** The evaluation is small, synthetic and uses word matching. A checked quotation can still be irrelevant to the question.
+- Scanned PDFs are not supported, because there is no text recognition.
+- One backend process and local storage. There is no measured capacity or uptime.
+- No second factor, single sign-on, public sign-up or email. Admins pass on invitation links themselves.
+- No independent security, privacy or accessibility review.
+- Two dependencies have [published vulnerabilities without a fix](docs/advisory-review.md). No way to reach them in this application was found, and CI fails from 8 January 2027 unless they are resolved.
+- Before real use, an operator must provide HTTPS, secret storage, monitoring and off-machine backups.
 
-- Accounts have no second factor, SSO, public sign-up or email delivery; an admin or operator passes links on
-  privately. Tenancy has not been independently audited.
-- Independently reviewed evaluation data, live-provider quality measurements and broader language coverage.
-- OCR if required by a real use case; it is currently unsupported.
-- Representative workload/SLO testing and larger-corpus retrieval checks. Bounded parser isolation and a
-  synthetic local load probe exist; distributed ingestion and multi-writer storage do not.
-- Review expiring Chroma/orjson advisory exceptions before **8 January 2027**; apply fixed releases
-  when available. See the [exact exceptions](security/advisory-exceptions.json).
-- Operator-managed HTTPS hosting, private deployment secrets, monitoring/retention and off-machine backups.
-- Independent accessibility/security review; tested keyboard behavior is not a certification.
+## More documentation
 
-No paid hosting, model calls or monitoring services were introduced for the demo, screenshots or audit.
-The [final audit](docs/final-technical-audit.md) classifies these gaps and cites the actual code.
+[Deployment, accounts and backups](docs/deployment.md) · [Access model](docs/access-model.md) · [Security](docs/security.md) ·
+[Document lifecycle](docs/document-lifecycle.md) · [Retrieval](docs/retrieval.md) · [Evaluation](docs/evaluation.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ## License
 
 [MIT](LICENSE) · Copyright © 2026 Muneeb Riaz.
-
-## Implementation and migration notes
-
-- [Private-corpus credentials, migration and quotation-only answers](docs/high-findings-remediation.md).
-- [Parser confinement, quotas, data-transfer consent, evaluation and scanning](docs/medium-findings-remediation.md).
-- [Persisted feedback, evidence comparison, keyboard access and signed provenance](docs/low-findings-remediation.md).
-
-Live external transfers default to disabled. Regex masking is best effort, not comprehensive DLP;
-host/backup encryption and deployment security remain operator responsibilities. Signed snapshot CLI
-restore verifies trusted identities; legacy unsigned restores require explicit `--allow-unsigned`.

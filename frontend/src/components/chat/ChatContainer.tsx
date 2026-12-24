@@ -5,12 +5,20 @@ import { Sparkles, Zap, BookOpen, ShieldCheck, ArrowRight } from 'lucide-react';
 import { ChatMessage as ChatMessageType, Citation } from '@/types/chat';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
+import type { ListState } from '@/hooks/useDocuments';
+import { buttonClass, quietButtonClass } from '@/components/accounts/forms';
 
 interface ChatContainerProps {
   messages: ChatMessageType[];
   isStreaming: boolean;
   activeCitation: Citation | null;
   selectedDocCount: number;
+  documentCount: number;
+  listState: ListState;
+  demoMode: boolean;
+  canWrite: boolean;
+  onOpenDocuments: () => void;
+  onSelectAll: () => void;
   onSendMessage: (text: string) => void;
   onAskExactly: (question: string) => void;
   onStopStreaming: () => void;
@@ -48,11 +56,40 @@ const QUICK_STARTER_CARDS = [
   },
 ];
 
+function GettingStarted({ documentCount, listState, canWrite, onOpenDocuments, onSelectAll }: {
+  documentCount: number; listState: ListState; canWrite: boolean; onOpenDocuments: () => void; onSelectAll: () => void;
+}) {
+  const [title, text] = documentCount > 0
+    ? ['Choose documents to search', 'Answers use only the documents you select.']
+    : listState === 'loading' ? ['Loading documents…', '']
+    : listState === 'failed' ? ['Documents could not be loaded', 'Reload the page to try again.']
+    : canWrite ? ['Add your first document', 'Upload a PDF with searchable text. It is selected for you once it is indexed.']
+    : ['No documents yet', 'Ask an editor or admin of this workspace to add documents.'];
+  return (
+    <section aria-label="Getting started" className="mx-auto max-w-xl space-y-4 py-8 text-center">
+      <div className="space-y-2">
+        <h3 className="text-base font-bold text-white">{title}</h3>
+        {text && <p className="text-sm text-slate-400">{text}</p>}
+      </div>
+      <div className="flex flex-wrap justify-center gap-3">
+        {documentCount > 0 && <button onClick={onSelectAll} className={buttonClass}>Select all documents</button>}
+        {(documentCount > 0 || (canWrite && listState === 'ready')) && <button onClick={onOpenDocuments} className={documentCount > 0 ? quietButtonClass : buttonClass}>Open documents</button>}
+      </div>
+    </section>
+  );
+}
+
 export function ChatContainer({
   messages,
   isStreaming,
   activeCitation,
   selectedDocCount,
+  documentCount,
+  listState,
+  demoMode,
+  canWrite,
+  onOpenDocuments,
+  onSelectAll,
   onSendMessage,
   onAskExactly,
   onStopStreaming,
@@ -84,8 +121,20 @@ export function ChatContainer({
           />
         ))}
 
+        {messages.length <= 1 && selectedDocCount === 0 && (
+          <GettingStarted documentCount={documentCount} listState={listState} canWrite={canWrite} onOpenDocuments={onOpenDocuments} onSelectAll={onSelectAll} />
+        )}
+
+        {/* Demo mode only quotes passages, so prompts that need a written answer would mislead. */}
+        {messages.length <= 1 && selectedDocCount > 0 && demoMode && (
+          <section aria-label="Ask a question" className="mx-auto max-w-xl space-y-2 py-8 text-center">
+            <h3 className="text-base font-bold text-white">Ask for a fact in your documents</h3>
+            <p className="text-sm text-slate-400">Demo mode finds the closest passages and quotes them word for word. It does not write answers. Choose a source label to see the passage highlighted in its page.</p>
+          </section>
+        )}
+
         {/* Hero Welcome Cards if conversation is starting */}
-        {messages.length <= 1 && selectedDocCount > 0 && (
+        {messages.length <= 1 && selectedDocCount > 0 && !demoMode && (
           <div className="py-8 px-2 max-w-2xl mx-auto space-y-5 animate-in fade-in duration-300">
             <div className="text-center space-y-2">
               <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold">
@@ -139,6 +188,7 @@ export function ChatContainer({
         onStopStreaming={onStopStreaming}
         isStreaming={isStreaming}
         selectedDocCount={selectedDocCount}
+        showSuggestions={!demoMode}
       />
     </div>
   );
