@@ -84,7 +84,7 @@ export function MembersDialog({ account, workspace, onChanged, onClose }: {
               <select id="invite-role" value={role} onChange={event => setRole(event.target.value as Role)} className={`${selectClass} block p-3`}><RoleOptions /></select></div>
             <button disabled={busy} className={buttonClass}>Create link</button>
           </form>
-          <p className="text-xs text-slate-400">{ROLES.find(item => item.value === role)!.description}. No email is sent.</p>
+          <p className="text-xs text-slate-400">{ROLES.find(item => item.value === role)!.description}. No email is sent. Someone who already has an account keeps their other workspaces and can switch between them.</p>
           {link && (
             <div role="status" className="space-y-2 rounded-lg border border-emerald-800 bg-emerald-950/40 p-3 text-sm">
               <p>Send this link privately to {link.email}. It works once, expires in 72 hours, and is not shown again.</p>

@@ -134,3 +134,49 @@ test('the other workspace sees only its own documents, meets its limit and lifts
   await button(page, 'Close').click();
   await expect(page.getByRole('heading', { name: 'Document Corpus (11)' })).toBeVisible();
 });
+
+test('an invited person joins a second workspace, sees only its documents there, and can leave it', async ({ page, browser }) => {
+  await signIn(page, omar);
+  await button(page, 'Members').click();
+  const members = page.getByRole('dialog', { name: 'Workspace members' });
+  await members.getByLabel('Email', { exact: true }).fill(maya.email);
+  await members.getByLabel('Role', { exact: true }).selectOption('reader');
+  await button(page, 'Create link').click();
+  const link = await members.getByLabel('Invitation link').inputValue();
+
+  const context = await browser.newContext({ baseURL: 'http://localhost:3002' });
+  const invited = await context.newPage();
+  await signIn(invited, maya);
+  await button(invited, 'Account').click();
+  const workspaces = invited.getByRole('region', { name: 'Your workspaces' });
+  await expect(workspaces.getByRole('listitem')).toHaveText([`${maya.workspace}, admin (open now)`]);
+  await expect(workspaces).toContainText(`ask one of its admins to invite ${maya.email}`);
+  await button(invited, 'Close').click();
+
+  await invited.goto(link);
+  await button(invited, 'Join workspace').click();
+  const menu = invited.getByRole('combobox', { name: 'Workspace', exact: true });
+  await expect(menu.locator('option:checked')).toHaveText(omar.workspace);
+  await button(invited, 'Expand Document Sidebar (Cmd+B)').click();
+  await expect(invited.getByText('orion-backup-policy.pdf', { exact: true })).toBeVisible();
+  await expect(invited.getByText(/^lyra-/)).toHaveCount(0);
+  for (const name of ['Upload PDF', 'Delete Document', 'Members']) await expect(button(invited, name)).toHaveCount(0);
+  await button(invited, 'Conversations').click();
+  await expect(invited.getByText('No saved conversations yet')).toBeVisible();
+  await button(invited, 'Close').click();
+
+  await menu.selectOption({ label: maya.workspace });
+  await expect(button(invited, 'Members')).toBeVisible();
+  await button(invited, 'Expand Document Sidebar (Cmd+B)').click();
+  await expect(invited.getByText('lyra-backup-policy.pdf', { exact: true })).toBeVisible();
+  await expect(invited.getByText(/^orion-/)).toHaveCount(0);
+
+  await menu.selectOption({ label: omar.workspace });
+  await expect(button(invited, 'Members')).toHaveCount(0);
+  await button(invited, 'Account').click();
+  await expect(workspaces.getByRole('listitem')).toHaveCount(2);
+  await button(invited, 'Leave workspace').click();
+  await button(invited, 'Yes, leave').click();
+  await expect(menu.getByRole('option')).toHaveText([maya.workspace]);
+  await context.close();
+});

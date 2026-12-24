@@ -115,7 +115,7 @@ class Settings(BaseSettings):
     # RAG & Chunking Parameters
     CHUNK_SIZE: int = Field(default=1000, ge=1, le=12000, description="Target character size per chunk")
     CHUNK_OVERLAP: int = Field(default=150, ge=0, description="Sliding window overlap in characters")
-    TOP_K_RETRIEVAL: int = Field(default=4, description="Default number of chunks to retrieve")
+    TOP_K_RETRIEVAL: int = Field(default=4, ge=1, le=20, description="Default number of chunks to retrieve")
     SIMILARITY_SCORE_THRESHOLD: float = Field(default=0.6, ge=0.0, le=1.0)
 
     EXACT_SEARCH_MAX_CHUNKS: int = Field(default=256, ge=0, le=512)

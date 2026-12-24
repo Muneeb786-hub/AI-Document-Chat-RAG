@@ -71,8 +71,8 @@ test('deleting or losing a selected document clears an outdated notice', () => {
 function renderList(selectedCount, total = 25) {
   const icon = () => null;
   const { DocumentList } = load('../src/components/documents/DocumentList.tsx', {
-    react: { useState: value => [value, () => {}] }, 'react/jsx-runtime': jsxRuntime,
-    'lucide-react': new Proxy({}, { get: () => icon }), '@/lib/selection': selection,
+    react: { useState: value => [value, () => {}], useRef: value => ({ current: value }), useEffect() {} }, 'react/jsx-runtime': jsxRuntime,
+    'lucide-react': new Proxy({}, { get: () => icon }), '@/lib/selection': selection, '@/components/common/ModalFrame': { ModalFrame: () => null },
     '@/lib/utils': { formatBytes: String, formatTimeAgo: String },
   });
   const documents = docs(total);

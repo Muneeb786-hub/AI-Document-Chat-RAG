@@ -29,6 +29,8 @@ from new searches. Re-ingest source documents to the new model/dimension-specifi
 
 - Bound JSON bodies to 64 KiB and upload request bodies to the file limit plus 1 MiB multipart overhead,
   even when Content-Length is absent. Uploaded files are read with a bounded read.
+- File names are shown as uploaded, without folders, control characters or direction marks. The stored file, and the name
+  sent to a provider, use only letters A to Z, digits, `_`, `-` and `.`. Names are escaped wherever Markdown is shown.
 - Check filename, PDF signature and active-content byte patterns; bound decompression allocations,
   page count and extracted text size. These are heuristics, not a PDF sandbox or malware scanner.
 - Apply rate limits to upload, sample, chat, retrieval, extraction and comparison. Limits remain
@@ -36,7 +38,7 @@ from new searches. Re-ingest source documents to the new model/dimension-specifi
 - The limiter uses the ASGI peer address, never arbitrary forwarded headers. Uvicorn starts with
   `--no-proxy-headers`. If deployment needs forwarded client addresses, configure a known trusted proxy
   explicitly with Uvicorn's `--forwarded-allow-ips` and prevent direct access to the origin.
-- Escape every untrusted value in print exports. Normal chat Markdown disables raw HTML and remote
+- Escape every untrusted value in print exports. Markdown is rendered there without raw HTML, links or images. Normal chat Markdown disables raw HTML and remote
   images. Source text is displayed as text, not injected HTML.
 - Prompt delimiting and regex injection detection are defense-in-depth heuristics; they do not create
   an immutable security boundary or guarantee factual answers.
@@ -47,7 +49,7 @@ from new searches. Re-ingest source documents to the new model/dimension-specifi
 ## Privacy and remaining limitations
 
 Live embeddings send document text and search queries to OpenAI. Generation applies best-effort regex
-PII masking, including comparison prompts. This is not comprehensive DLP or a data-residency guarantee.
+PII masking. Comparison sends the topic for its embedding but makes no generation call. This is not comprehensive DLP or a data-residency guarantee.
 Raw PDFs and chunk text remain on local disk; the application does not configure disk encryption.
 Use platform storage encryption, backups, retention controls and suitable provider agreements before
 processing sensitive customer data. Query text and request validation payloads are not logged.

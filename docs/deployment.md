@@ -132,7 +132,8 @@ docker compose up -d --wait
 
 Open the link in `private/links.tsv` to choose a password, then delete that file. Links work once and expire
 after 72 hours. Invite everyone else from **Members** in the application. No email is sent.
-Repeat `--email` to create more admins, each with a separate workspace.
+Repeat `--email` to create more admins, each with a separate workspace. Do this now if you need several: workspaces cannot be
+added later. One person can [belong to more than one](access-model.md#accounts-mode) by accepting an invitation.
 
 ### Existing installation
 

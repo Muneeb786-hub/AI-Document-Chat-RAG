@@ -19,7 +19,7 @@ class DocumentItem(BaseModel):
     """Metadata schema representing an ingested document in the system."""
     id: str = Field(..., description="Unique document UUID")
     filename: str = Field(..., description="Stored sanitized filename on disk")
-    original_filename: str = Field(..., description="Original user-uploaded filename")
+    original_filename: str = Field(..., description="Uploaded filename as shown to people. Never a path")
     file_size_bytes: int = Field(..., description="File size in bytes")
     page_count: int = Field(..., description="Total number of pages extracted")
     chunk_count: int = Field(default=0, description="Total vector chunks generated")
@@ -59,7 +59,7 @@ class DocumentQueryRequest(BaseModel):
     """Request payload for semantic vector search across document corpus."""
     query: str = Field(..., min_length=1, max_length=1500, description="Natural language search query")
     document_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SELECTED_DOCUMENTS, description="Optional list of document UUIDs to filter")
-    top_k: int = Field(default=4, ge=1, le=20, description="Maximum number of relevant chunks to retrieve")
+    top_k: Optional[int] = Field(default=None, ge=1, le=20, description="Maximum number of relevant chunks to retrieve. Default: TOP_K_RETRIEVAL")
     score_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Minimum similarity score")
 
 
@@ -95,7 +95,7 @@ class ChatQueryRequest(BaseModel):
     """Request payload for initiating a RAG conversation stream or query."""
     query: str = Field(..., min_length=1, max_length=1500, description="Natural language question")
     document_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SELECTED_DOCUMENTS, description="Active document UUIDs to scope retrieval")
-    top_k: int = Field(default=4, ge=1, le=15, description="Number of context chunks to retrieve")
+    top_k: Optional[int] = Field(default=None, ge=1, le=15, description="Number of context chunks to retrieve. Default: TOP_K_RETRIEVAL")
     score_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
@@ -136,7 +136,8 @@ class StructuredExtractionRequest(BaseModel):
     """Request payload for extracting structured JSON records from document context."""
     query: str = Field(..., min_length=1, max_length=1500, description="Extraction objective or query")
     document_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SELECTED_DOCUMENTS, description="Active document UUIDs to scope retrieval")
-    top_k: int = Field(default=4, ge=1, le=15, description="Number of context chunks to retrieve")
+    top_k: Optional[int] = Field(default=None, ge=1, le=15, description="Number of context chunks to retrieve. Default: TOP_K_RETRIEVAL")
+    score_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Minimum similarity score, as for a question")
     schema_type: Literal["general_metrics", "entities", "executive_summary"] = Field(default="general_metrics", description="Target JSON schema structure: 'general_metrics', 'entities', or 'executive_summary'")
 
 

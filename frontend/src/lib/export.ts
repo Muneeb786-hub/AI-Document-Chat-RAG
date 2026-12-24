@@ -1,6 +1,11 @@
 import { ChatMessage, Citation } from '@/types/chat';
 import { DocumentItem } from '@/types/document';
 
+/** File names can hold any character, so they are escaped to read as plain text in the Markdown report. */
+function markdownText(value: string): string {
+  return value.replace(/[\\`*[\]<>&~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '\\$&');
+}
+
 /**
  * Format conversation and grounded citations into a clean Markdown research report.
  */
@@ -9,7 +14,7 @@ export function generateMarkdownReport(
   documents: DocumentItem[]
 ): string {
   const dateStr = new Date().toLocaleString();
-  const docNames = documents.map((d) => d.original_filename || d.filename).join(', ') || 'None';
+  const docNames = documents.map((d) => markdownText(d.original_filename || d.filename)).join(', ') || 'None';
 
   let md = `# Grounded Document Intelligence Report\n\n`;
   md += `**Exported At:** ${dateStr}\n`;
@@ -29,7 +34,7 @@ export function generateMarkdownReport(
     if (msg.citations && msg.citations.length > 0) {
       md += `#### Retrieved Source References:\n`;
       msg.citations.forEach((c: Citation, cIdx: number) => {
-        md += `- **[${c.label || cIdx + 1}] ${c.doc_name} (Page ${c.page_number})**\n`;
+        md += `- **[${c.label || cIdx + 1}] ${markdownText(c.doc_name)} (Page ${c.page_number})**\n`;
         md += `  > "${c.snippet}"\n`;
         if (c.char_start !== undefined && c.char_end !== undefined) {
           md += `  Extracted-page characters: ${c.char_start}:${c.char_end}; chunk: ${c.chunk_id}; reference type: ${c.kind}\n`;
@@ -110,7 +115,7 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem[]): void {
+export async function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem[]): Promise<void> {
   if (messages.length === 0) return;
 
   const docNames = documents.map((d) => d.original_filename || d.filename).join(', ') || 'All Documents';
@@ -119,6 +124,8 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
   const printWindow = window.open('', '_blank');
   if (!printWindow) return;
   printWindow.opener = null;
+  // Loaded after the window opens, because browsers block a window that does not open directly on the click.
+  const { markdownToHtml } = await import('./printMarkdown');
 
   let html = `
     <!DOCTYPE html>
@@ -139,7 +146,9 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
           .assistant { background: #f8fafc; border-left: 4px solid #6366f1; }
           .user { background: #ffffff; border-left: 4px solid #94a3b8; }
           .author { font-size: 13px; font-weight: bold; margin-bottom: 6px; }
-          .content { font-size: 14px; white-space: pre-wrap; }
+          .content { font-size: 14px; overflow-wrap: anywhere; }
+          .content p { margin: 8px 0; white-space: pre-wrap; }
+          .content pre { margin: 8px 0; padding: 8px 10px; background: #f1f5f9; border-radius: 4px; font-size: 13px; white-space: pre-wrap; }
           .citations { margin-top: 12px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-size: 12px; }
           .citation-item { margin-top: 6px; padding: 6px 10px; background: #e0e7ff; border-radius: 4px; color: #3730a3; }
         </style>
@@ -162,7 +171,7 @@ export function exportChatAsPDF(messages: ChatMessage[], documents: DocumentItem
       <div class="message ${cls}">
         <div class="author">${author} (#${idx + 1})</div>
         ${msg.searchedFor ? `<div class="meta">Searched for: ${escapeHtml(msg.searchedFor)}</div>` : ''}
-        <div class="content">${escapeHtml(msg.content)}</div>
+        <div class="content">${markdownToHtml(msg.content)}</div>
     `;
 
     if (msg.citations && msg.citations.length > 0) {

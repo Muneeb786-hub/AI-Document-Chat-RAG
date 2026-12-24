@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
+import ReactMarkdown from 'react-markdown';
 
 function load(source, globals = {}) {
   const code = ts.transpileModule(readFileSync(new URL(source, import.meta.url), 'utf8'), {
@@ -36,16 +37,45 @@ test('SSE truncated JSON is an error, never answer text', async () => {
   await assert.rejects(async () => { for await (const event of readSSE(stream(['data: {"token":"partial']))) { assert.equal(typeof event, 'string'); } }, /incomplete/);
 });
 
-test('print export escapes every untrusted field', () => {
+const { markdownToHtml } = load('../src/lib/printMarkdown.tsx', { require: name => ({
+  'react/jsx-runtime': jsxRuntime, 'react-markdown': { __esModule: true, default: ReactMarkdown }, 'react-dom/server': { renderToStaticMarkup },
+})[name] });
+async function printed(messages, documents) {
   let html = '';
   const popup = { document: { open() {}, write(value) { html = value; }, close() {} }, focus() {}, print() {} };
-  const { exportChatAsPDF } = load('../src/lib/export.ts', { window: { open: () => popup }, setTimeout() {} });
+  const { exportChatAsPDF } = load('../src/lib/export.ts', { window: { open: () => popup }, setTimeout() {}, require: () => ({ markdownToHtml }) });
+  await exportChatAsPDF(messages, documents);
+  return html;
+}
+
+test('print export escapes every untrusted field', async () => {
   const attack = '<img src=x onerror="alert(1)"> & <script>evil()</script>';
-  exportChatAsPDF([{ role: 'assistant', content: attack, citations: [{ doc_name: attack, snippet: attack, page_number: 1 }] }], [{ original_filename: attack }]);
+  const html = await printed([{ role: 'assistant', content: attack, citations: [{ doc_name: attack, snippet: attack, page_number: 1 }] }], [{ original_filename: attack }]);
   assert(!html.includes('<img'));
   assert(!html.includes('<script>'));
   assert.equal(html.split('&lt;img').length - 1, 4);
   assert(html.includes('&amp;'));
+});
+
+test('print export renders Markdown but nothing that can be opened, loaded or run', async () => {
+  const content = '**Demo mode**\n\n[S1] a.pdf, page 1:\n\n```text\n**kept** as <b>typed</b>\n```\n\nFirst [S1].\nSecond [S2].\n\n'
+    + '[click](javascript:alert(1)) [site](https://example.test/x) ![pixel](https://example.test/p.png)';
+  const html = await printed([{ role: 'assistant', content }], []);
+  assert(html.includes('<strong>Demo mode</strong>'));
+  assert(html.includes('**kept** as &lt;b&gt;typed&lt;/b&gt;'));
+  assert(html.includes('First [S1].\nSecond [S2].'));
+  assert(html.includes('site (https://example.test/x)') && html.includes('pixel (https://example.test/p.png)'));
+  assert(!/<(a|img|b|script)[\s>]/.test(html) && !html.includes('javascript:') && !html.includes('**Demo'));
+  assert(html.includes("default-src 'none'"));
+});
+
+test('file names read as plain text in the Markdown report', () => {
+  const { generateMarkdownReport } = load('../src/lib/export.ts');
+  const names = ['日本語 _draft_.pdf', '[x](https://example.test) *a*.pdf', 'my_notes (final).pdf'];
+  const report = generateMarkdownReport([{ role: 'assistant', content: 'Answer', timestamp: 0, citations: [{ label: 'S1', doc_name: names[1], snippet: 's', page_number: 1 }] }],
+    names.map(original_filename => ({ original_filename })));
+  assert(report.includes('日本語 \\_draft\\_.pdf, \\[x\\](https://example.test) \\*a\\*.pdf, my_notes (final).pdf'));
+  assert(report.includes('**[S1] \\[x\\](https://example.test) \\*a\\*.pdf (Page 1)**'));
 });
 
 test('API requests carry memory token and failed uploads/deletes reject', async () => {

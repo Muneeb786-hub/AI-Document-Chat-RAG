@@ -88,10 +88,10 @@ export function fetchDocumentChunks(docId: string): Promise<{ chunks: DocumentCh
 }
 /** One key for each question asked, so a request that the network repeats is not counted twice. */
 export const questionHeaders = () => ({ 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() });
-export function extractStructuredData(query: string, documentIds?: string[], topK = 4): Promise<StructuredExtractionResult> {
+export function extractStructuredData(query: string, documentIds: string[], scoreThreshold: number, topK = 4): Promise<StructuredExtractionResult> {
   return request('/api/v1/chat/extract', {
     method: 'POST', headers: questionHeaders(),
-    body: JSON.stringify({ query, document_ids: documentIds, top_k: topK, schema_type: 'general_metrics' }),
+    body: JSON.stringify({ query, document_ids: documentIds, top_k: topK, score_threshold: scoreThreshold, schema_type: 'general_metrics' }),
   });
 }
 export function compareDocumentsApi(documentIds: string[], topic: string, scoreThreshold: number): Promise<DocumentCompareResult> {

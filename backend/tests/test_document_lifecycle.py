@@ -600,3 +600,32 @@ async def test_explicit_force_rebuild_repairs_current_index_without_changing_doc
     assert rebuilt.created_at == ready.created_at and rebuilt.index_id == ready.index_id
     assert workspace.vectors.count_document_chunks(ready.id) == rebuilt.chunk_count
     assert workspace.embeddings.embed_texts.call_count == calls + 1
+
+
+@pytest.mark.asyncio
+async def test_readable_names_never_become_paths_and_survive_a_restart(workspace):
+    one = await workspace.ingest(pdf_content(), '\u65e5\u672c\u8a9e.pdf')
+    two = await workspace.ingest(pdf_content(), '\u4e2d\u6587\u66f8.pdf')
+    hostile = await workspace.ingest(pdf_content(), '../../outside.pdf')
+    assert [item.filename for item in (one, two)] == [f'{one.id}____.pdf', f'{two.id}____.pdf']
+    root = workspace.upload_directory.resolve()
+    assert {path.name for path in root.iterdir()} == {item.filename for item in (one, two, hostile)}
+    assert all(workspace._path(item).resolve().parent == root for item in (one, two, hostile))
+    again = reopened(workspace)
+    await again.recover()
+    assert {item.id: item.original_filename for item in again.documents()}[one.id] == '\u65e5\u672c\u8a9e.pdf'
+    assert {chunk.doc_name for chunk in await again.chunks(two.id)} == {'\u4e2d\u6587\u66f8.pdf'}
+
+
+@pytest.mark.asyncio
+async def test_documents_stored_before_readable_names_still_open_rebuild_and_delete(workspace):
+    content, doc_id = pdf_content(), str(uuid.uuid4())
+    legacy = DocumentItem(id=doc_id, filename=f'{doc_id}_QA-___.pdf', original_filename='QA-___.pdf', file_size_bytes=len(content),
+                          page_count=0, status='error', can_retry=True, content_sha256=hashlib.sha256(content).hexdigest())
+    workspace.repository.create(legacy, workspace.vectors.COLLECTION_NAME)
+    workspace._write_source(legacy, content)
+    rebuilt = await workspace.retry(doc_id)
+    assert (rebuilt.status, rebuilt.filename, rebuilt.original_filename) == ('ready', legacy.filename, 'QA-___.pdf')
+    assert await workspace.chunks(doc_id)
+    await workspace.delete(doc_id)
+    assert not workspace._path(legacy).exists() and workspace.documents() == []

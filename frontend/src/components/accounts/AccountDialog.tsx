@@ -22,7 +22,15 @@ export function AccountDialog({ account, workspace, onLeft, onClose }: {
           </div>
           <button onClick={onClose} className={quietButtonClass}>Close</button>
         </div>
-        <section className="space-y-3">
+        <section aria-labelledby="account-workspaces" className="space-y-3">
+          <h3 id="account-workspaces" className="text-sm font-semibold">Your workspaces</h3>
+          <ul className="space-y-1 text-sm">
+            {account.workspaces.map(item => <li key={item.id} className="break-words">{item.name}, {item.role}{item.id === workspace.id && ' (open now)'}</li>)}
+          </ul>
+          <p className="text-sm text-slate-400">To join another workspace, ask one of its admins to invite {account.email}. Open their link in this browser, then switch with the workspace menu at the top of the page. Each workspace keeps its own documents and conversations.</p>
+          {workspace.role === 'admin' && <p className="text-sm text-slate-400">To add someone to {workspace.name}, close this window and choose Members.</p>}
+        </section>
+        <section className="space-y-3 border-t border-slate-800 pt-4">
           <h3 className="text-sm font-semibold">Change password</h3>
           <p className="text-sm text-slate-400">This signs you out in every other browser.</p>
           <NewPasswordForm key={saved} submitLabel="Change password" email={account.email} onSubmit={async password => {

@@ -7,10 +7,10 @@ import { citationHighlight } from '@/lib/citations';
 import { tabIndexForKey } from '@/lib/tabs';
 import { formatBytes } from '@/lib/utils';
 
-interface Props { document: DocumentItem | null; activeCitation: Citation | null; onClose?: () => void; demoMode?: boolean }
+interface Props { document: DocumentItem | null; activeCitation: Citation | null; scoreThreshold: number; onClose?: () => void; demoMode?: boolean }
 
 // The parent keys this component by document ID to discard old extraction results.
-export function DocumentViewer({ document, activeCitation, onClose, demoMode = false }: Props) {
+export function DocumentViewer({ document, activeCitation, scoreThreshold, onClose, demoMode = false }: Props) {
   const [tab, setTab] = useState<'pages' | 'info' | 'chunks' | 'json'>('pages');
   const [chunks, setChunks] = useState<DocumentChunk[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,7 +39,7 @@ export function DocumentViewer({ document, activeCitation, onClose, demoMode = f
   async function extract() {
     if (!docId) return;
     setExtracting(true); setError(null);
-    try { setExtracted((await extractStructuredData('Extract core metrics, entities, dates, and conclusions.', [docId])).extracted_data); }
+    try { setExtracted((await extractStructuredData('Extract core metrics, entities, dates, and conclusions.', [docId], scoreThreshold)).extracted_data); }
     catch (err) { setError(err instanceof Error ? err.message : 'Extraction failed.'); }
     finally { setExtracting(false); }
   }

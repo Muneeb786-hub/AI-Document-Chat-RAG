@@ -200,13 +200,14 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
         {/* Right Drawer: Document & Grounding Inspector */}
         {isInspectorOpen && (
           narrow ? <ModalFrame label="Source inspector" onClose={closeInspector} initialFocus="[role=tab][aria-selected=true]" className="fixed inset-y-0 left-auto right-0 m-0 p-0 w-[min(100vw,24rem)] h-dvh max-h-dvh max-w-full rounded-none">
-            <DocumentViewer key={`${activePreviewDoc?.id}:${activeCitation?.id}`} demoMode={demoMode} document={activePreviewDoc} activeCitation={activeCitation} onClose={closeInspector} />
+            <DocumentViewer key={`${activePreviewDoc?.id}:${activeCitation?.id}`} demoMode={demoMode} document={activePreviewDoc} activeCitation={activeCitation} scoreThreshold={ragSettings.scoreThreshold} onClose={closeInspector} />
           </ModalFrame> : <aside aria-label="Source inspector" className="w-96 shrink-0 h-full">
             <DocumentViewer
               key={`${activePreviewDoc?.id || "empty"}:${activePreviewDoc?.status || "empty"}:${activePreviewDoc?.chunk_count || 0}:${activeCitation?.id || "no-reference"}:${activePreviewDoc?.index_id || "legacy-index"}`}
               demoMode={demoMode}
               document={activePreviewDoc}
               activeCitation={activeCitation}
+              scoreThreshold={ragSettings.scoreThreshold}
               onClose={closeInspector}
             />
           </aside>
