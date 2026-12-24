@@ -208,7 +208,7 @@ test('several dropped PDFs are all added, compared with an ordinary question, an
     await expect(page.getByRole('alert').filter({ hasText: 'notes.txt: Only PDF documents are supported' })).toBeVisible();
     for (const name of ['lyra-handbook.pdf', 'orion-handbook.pdf']) await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Uploading and indexing…')).toHaveCount(0);
-    expect(ids).toHaveLength(2);
+    await expect.poll(() => ids.length).toBe(2);
 
     await page.getByRole('button', { name: 'Compare 2 documents', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Compare documents', exact: true });
@@ -473,7 +473,11 @@ test('uploading, a long name, a long question and a failed answer all stay reada
   const end = page.getByRole('list', { name: 'Documents' }).getByText('v3.2.pdf').last();
   await expect(end).toBeInViewport({ ratio: 1 });
   expect(await end.evaluate(element => element.scrollWidth <= element.parentElement!.clientWidth)).toBe(true);
-  await closeDocuments(page);
+  // Closing a source that was opened from the document list leaves the keyboard on the page.
+  await documentAction(page, name, 'View source text');
+  await page.getByRole('button', { name: narrow(page) ? 'Conversation' : 'Close source', exact: true }).click();
+  if (narrow(page)) await expect(page.locator('header').getByRole('button', { name: /^Documents/ })).toBeFocused();
+  else await expect(page.getByRole('button', { name: `Actions for ${name}`, exact: true })).toBeFocused();
 
   await page.route('**/api/v1/chat/stream', route => route.fulfill({ status: 503, json: { detail: 'Synthetic outage.' }, headers: cors }));
   const field = page.getByRole('textbox', { name: 'Your question' });

@@ -115,8 +115,11 @@ test('the other workspace sees only its own documents, meets its limit and lifts
     await (await chooser).setFiles(own('orion-site-checklist-10.pdf'));
   };
   await upload();
-  await expect(page.getByRole('alert').filter({ hasText: 'limit of 10 documents' })).toBeVisible();
+  const refused = page.getByRole('alert').filter({ hasText: 'limit of 10 documents' });
+  await expect(refused).toBeVisible();
   await picture(page, 'limit-desktop');
+  await button(page, 'Dismiss message').click();
+  await expect(refused).toHaveCount(0);
 
   await openSettings(page, 'Usage & Plans');
   const usage = page.getByRole('region', { name: 'Workspace usage' });

@@ -58,7 +58,6 @@ export function useDocuments() {
     revision.current += 1;
     setDocuments(prev => [doc, ...prev.filter(item => item.id !== doc.id)]);
     setSelection(current => selectAdded(current, doc));
-    setActivePreviewDoc(doc);
   };
   /** Sends files one at a time, because the server accepts only a few uploads at once. */
   const handleUpload = (files: File[]) => {
@@ -118,6 +117,7 @@ export function useDocuments() {
     },
     selectAllDocuments: () => setSelection(current => selectAll(current, documents)),
     clearDocumentSelection: () => setSelection(EMPTY_SELECTION),
+    clearError: () => setError(null),
     handleUpload, handleLoadSample, handleDelete, handleRetry, refreshDocuments,
   };
 }

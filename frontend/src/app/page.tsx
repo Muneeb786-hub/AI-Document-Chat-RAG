@@ -51,6 +51,7 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
   const [refused, setRefused] = useState<string | null>(null);
   const sidebarShown = !narrow && sidebarOpen && !(twoColumns && sourceOpen);
 
+  const header = useRef<HTMLElement>(null);
   const sourceTrigger = useRef<HTMLElement | null>(null);
   const openSource = (document: DocumentItem | null, citation: Citation | null) => {
     sourceTrigger.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
@@ -58,7 +59,8 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
   };
   const closeSource = () => {
     setSourceOpen(false); setActiveCitation(null);
-    requestAnimationFrame(() => { if (sourceTrigger.current?.isConnected) sourceTrigger.current.focus({ preventScroll: true }); });
+    // The control may have gone with the screen it was on; the keyboard then continues from the top of the page.
+    requestAnimationFrame(() => (sourceTrigger.current?.isConnected ? sourceTrigger.current : header.current?.querySelector('button'))?.focus({ preventScroll: true }));
   };
   const toggleDocuments = useCallback(() => {
     if (narrow) setDocumentsOpen(open => !open);
@@ -107,8 +109,9 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
   ];
 
   const problem = [refused, library.error].filter(Boolean).join('\n') || null;
+  const dismissProblem = () => { setRefused(null); library.clearError(); };
   const place = <WorkspacePicker access={access} />;
-  const panel = <DocumentsPanel library={library} place={place} canWrite={canWrite} problem={problem} onFiles={addFiles} onLoadSample={onLoadSample} onView={document => openSource(document, null)} onCompare={compare} />;
+  const panel = <DocumentsPanel library={library} place={place} canWrite={canWrite} problem={problem} onDismissProblem={dismissProblem} onFiles={addFiles} onLoadSample={onLoadSample} onView={document => openSource(document, null)} onCompare={compare} />;
   const viewer = <DocumentViewer
     key={`${activePreviewDoc?.id}:${activePreviewDoc?.status}:${activePreviewDoc?.chunk_count}:${activePreviewDoc?.index_id}:${activeCitation?.id}`}
     document={activePreviewDoc} activeCitation={activeCitation} scoreThreshold={settings.scoreThreshold} demoMode={demoMode} screen={narrow} onClose={closeSource} />;
@@ -118,7 +121,7 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
     <div className="app">
       {sidebarShown && <aside aria-label="Documents" className="side"><div className="bar"><h1>AI Document Chat</h1><span className="gap" />{toggle}</div>{panel}</aside>}
       <main className="main">
-        <header className="bar">
+        <header ref={header} className="bar">
           {!sidebarShown && <h1 className="sr">AI Document Chat</h1>}
           {narrow ? <>
             <button type="button" onClick={() => setDocumentsOpen(true)} className="btn">Documents{' '}{uploadingFiles.length > 0 ? <span className="muted">Adding {uploadingFiles.length}…</span> : selectedDocIds.length > 0 && <span className="muted">{selectedDocIds.length} selected</span>}</button>
@@ -141,7 +144,7 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
         {!reachable && <p role="status" className="strip warn">The server cannot be reached. Trying again every few seconds.</p>}
         {access.kind === 'accounts' && access.error && <p role="alert" className="strip bad">{access.error}</p>}
         {/* The documents list shows these beside the documents instead, when it is open. */}
-        {problem && !sidebarShown && !(narrow && documentsOpen) && <p role="alert" className="strip bad">{problem}</p>}
+        {problem && !sidebarShown && !(narrow && documentsOpen) && <p role="alert" className="strip bad"><span>{problem}</span><button type="button" onClick={() => { header.current?.querySelector('button')?.focus(); dismissProblem(); }} aria-label="Dismiss message" className="btn text">Dismiss</button></p>}
         {selectionNotice && !sidebarShown && !(narrow && documentsOpen) && <p role="status" className="strip warn">{selectionNotice}</p>}
         <ChatContainer
           messages={messages} isStreaming={chat.isStreaming} activeCitation={sourceOpen ? activeCitation : null}

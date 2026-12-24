@@ -17,6 +17,7 @@ export interface DocumentsPanelProps {
   place: ReactNode;
   canWrite: boolean;
   problem: string | null;
+  onDismissProblem: () => void;
   onFiles: (files: File[]) => void;
   onLoadSample?: () => Promise<void>;
   onView: (document: DocumentItem) => void;
@@ -34,7 +35,7 @@ function Status({ document, id }: { document: DocumentItem; id: string }) {
   return <span id={id} className={`tiny ${tone}`}>{text}{document.error_message && `. ${document.error_message}`}</span>;
 }
 
-export function DocumentsPanel({ library, place, canWrite, problem, onFiles, onLoadSample, onView, onCompare }: DocumentsPanelProps) {
+export function DocumentsPanel({ library, place, canWrite, problem, onDismissProblem, onFiles, onLoadSample, onView, onCompare }: DocumentsPanelProps) {
   const { documents, listState, selectedDocIds, selectionNotice, uploadingFiles } = library;
   const [query, setQuery] = useState('');
   const [dropping, setDropping] = useState(false);
@@ -89,7 +90,7 @@ export function DocumentsPanel({ library, place, canWrite, problem, onFiles, onL
       <div className="docs-top">
         <div className="r">{place}{canWrite && <AddPdfs onFiles={onFiles} aria-describedby="add-help" className="btn" />}</div>
         <h2 ref={heading} tabIndex={-1} className="sr">Documents ({documents.length})</h2>
-        {problem && <div className="whitespace-pre-line"><ErrorText>{problem}</ErrorText></div>}
+        {problem && <div className="problem whitespace-pre-line"><ErrorText>{problem}</ErrorText><button type="button" onClick={() => { heading.current?.focus(); onDismissProblem(); }} aria-label="Dismiss message" className="btn text">Dismiss</button></div>}
         {documents.length > 3 && <div className="find"><Search aria-hidden className="icon" />
           <input type="search" aria-label="Filter documents by name" placeholder="Filter documents" value={query} onChange={event => setQuery(event.target.value)} /></div>}
         {documents.length > 0 && <div className="r count"><span>{count} of {MAX_SELECTED_DOCUMENTS} selected</span>

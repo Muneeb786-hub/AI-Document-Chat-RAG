@@ -70,7 +70,7 @@ Workspaces and roles in accounts mode:
 - Invitations are for one email address, work once, expire after 72 hours, and stop working when the admin
   who made them loses that role. They can create an account but never set an existing person's password.
 - An invitation is also how someone with an account joins another workspace. They open the link while signed in, choose
-  **Join workspace**, and switch with the workspace menu at the top of the page. **Account** lists their workspaces and says this.
+  **Join workspace**, and switch with the workspace menu at the top of the page. **Settings** lists their workspaces and says this.
 - There is no way to create a workspace in the application. Each one is made with its first admin during
   [setup](deployment.md#accounts), so that only the operator decides who gets storage and limits of their own.
 - An invitation does not prove that the person owns the email address, because no email is sent.
@@ -119,7 +119,7 @@ Usage limits in accounts mode, for each workspace:
 - Failed uploads count toward documents and storage until they are deleted.
 - At a limit only new questions or new uploads are refused. Reading, exporting, deleting and account access still work.
 - A workspace already above a limit keeps everything; it only cannot add more.
-- Every member sees the workspace totals under **Account**. Nobody sees a count for another person, and no web page or
+- Every member sees the workspace totals under **Settings**, **Usage & Plans**. Nobody sees a count for another person, and no web page or
   API shows costs. Those are for [whoever runs the server](deployment.md#provider-spending).
 
 ## Simulated plans and billing
