@@ -182,11 +182,12 @@ test('source tabs wrap and support Home and End without trapping unrelated keys'
 
 test('source inspector connects tabs to its panel and keyboard activation moves focus', () => {
   const changes = [];
-  const focus = [false,false,false,false];
+  const focus = [false,false,false];
   const dependencies = {
-    'react': { useEffect() {}, useState: initial => [initial, value => changes.push(value)] },
+    'react': { useEffect() {}, useRef: current => ({ current }), useState: initial => [initial, value => changes.push(value)] },
     'react/jsx-runtime': jsxRuntime,
     '@/lib/tabs': load('../src/lib/tabs.ts'),
+    'lucide-react': new Proxy({}, { get: () => () => null }), '@/components/accounts/forms': { ErrorText: () => null },
     '@/lib/api': {}, '@/lib/citations': {}, '@/lib/utils': {},
   };
   const { DocumentViewer } = load('../src/components/documents/DocumentViewer.tsx', {
@@ -202,7 +203,7 @@ test('source inspector connects tabs to its panel and keyboard activation moves 
   visit(tree);
   const tabs = nodes.filter(n => n.props.role === 'tab');
   const panel = nodes.find(n => n.props.role === 'tabpanel');
-  assert.equal(tabs.length,4);
+  assert.equal(tabs.length,3);
   for (const tab of tabs) assert(nodes.some(n => n.props.id === tab.props['aria-controls']));
   assert.equal(nodes.filter(n => n.props.role === 'tabpanel' && !n.props.hidden).length,1);
   assert.equal(tabs.filter(n => n.props.tabIndex === 0).length,1);
@@ -210,7 +211,7 @@ test('source inspector connects tabs to its panel and keyboard activation moves 
   assert.equal(panel.props['aria-labelledby'],tabs[0].props.id);
   let prevented = false;
   tabs[0].props.onKeyDown({key:'ArrowRight',preventDefault(){prevented=true;},currentTarget:{parentElement:{querySelectorAll(){return focus.map((_,index)=>({focus(){focus[index]=true;}}));}}}});
-  assert(prevented); assert.equal(changes[0],'chunks'); assert.equal(focus[1],true);
+  assert(prevented); assert.equal(changes[0],'info'); assert.equal(focus[1],true);
   const html = renderToStaticMarkup(tree);
   assert(html.includes('role="tabpanel"')); assert(html.includes('aria-busy="true"'));
 });

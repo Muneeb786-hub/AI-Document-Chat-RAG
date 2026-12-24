@@ -1,5 +1,6 @@
 import { DEFAULT_RAG_SETTINGS, type RAGSettings } from '@/types/chat';
 import { useId } from 'react';
+import { setTheme, useTheme } from '@/lib/theme';
 
 function Slider({ label, hint, value, text, ...input }: { label: string; hint: string; value: number; text: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'>) {
   const id = useId();
@@ -13,6 +14,7 @@ function Slider({ label, hint, value, text, ...input }: { label: string; hint: s
 }
 
 export function PreferencesSection({ draft, onDraft, onApply }: { draft: RAGSettings; onDraft: (settings: RAGSettings) => void; onApply: () => void }) {
+  const theme = useTheme();
   return <>
     <section aria-labelledby="search-heading" className="part first">
       <h3 id="search-heading">Search</h3>
@@ -30,6 +32,13 @@ export function PreferencesSection({ draft, onDraft, onApply }: { draft: RAGSett
         </div>
       </form>
     </section>
+    <fieldset className="part">
+      <legend className="sr">Appearance</legend>
+      <h3 aria-hidden>Appearance</h3>
+      <div className="radios">{(['light', 'dark'] as const).map(value => (
+        <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} />{value === 'light' ? 'Light' : 'Dark'}</label>
+      ))}</div>
+    </fieldset>
     <section aria-labelledby="keyboard-heading" className="part">
       <h3 id="keyboard-heading">Keyboard</h3>
       <dl className="small mt-1"><dt>All commands</dt><dd>⌘K or Ctrl+K</dd><dt>Documents</dt><dd>⌘B or Ctrl+B</dd></dl>

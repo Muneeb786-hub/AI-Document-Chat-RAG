@@ -27,23 +27,23 @@ Cmd+Shift+. to show it. Use a second browser profile or private window to stay s
 
 | Time | Do | Say |
 | --- | --- | --- |
-| 0:00 | Sign in as **Maya**. Point at the demo banner. | Sessions are random cookies that page scripts cannot read. The server stores only their hashes. |
-| 0:25 | Choose **Open documents** and upload `lyra-remote-work.pdf`. Choose **Select All**. | A PDF is parsed in a separate process with time and memory limits. A SQLite journal lets an interrupted upload recover after a restart. |
+| 0:00 | Sign in as **Maya**. Point at the offline demo note under the question field. | Sessions are random cookies that page scripts cannot read. The server stores only their hashes. |
+| 0:25 | Choose **Add PDFs** and pick `lyra-remote-work.pdf`. Choose **Select all**. | A PDF is parsed in a separate process with time and memory limits. A SQLite journal lets an interrupted upload recover after a restart. |
 | 1:00 | Ask: **How many days are Lyra production backups retained?** | Retrieval searches only the selected documents of this workspace. Demo mode ranks by matching words and quotes the passages. |
 | 1:25 | Choose **S1**. | The highlight is the exact stored range of characters on page 2, not a text search for something similar. |
 | 1:50 | Reload the page. Open **Conversations** and reopen the question. | The answer was saved before it was sent. Deleting a document also erases saved answers that quote it. |
-| 2:15 | Sign out, then sign in as **Ravi**. Open the sidebar and **Conversations**. | A reader can ask but has no upload, rebuild or delete. The server refuses those too. Maya's conversation is not listed: conversations are private, even from admins. |
+| 2:15 | Sign out in **Settings**, then sign in as **Ravi**. Open **Conversations**. | A reader can ask but has no upload, rebuild or delete. The server refuses those too. Maya's conversation is not listed: conversations are private, even from admins. |
 | 2:55 | Sign out, then sign in as **Omar**. Choose **Select all documents** and ask the **same question about Lyra**. | The answer quotes Orion's 14 days. Nothing from Lyra can appear, because the workspace comes from the server's own membership records. |
 | 3:30 | Upload `orion-site-checklist-10.pdf`. | The Free plan holds 10 documents, so this one is refused. The check and the insert share one transaction, so simultaneous uploads cannot pass it together. |
-| 3:55 | Open **Account** and choose **Switch to Pro**. Close it and upload again. | Prices and payments are simulated. The limit change is real. A plan can never turn on paid AI calls. |
-| 4:25 | In **Account**, choose **Cancel plan**, then **End billing period**. | Now 11 of 10 documents: nothing is deleted, and only new uploads are blocked. |
+| 3:55 | Open **Settings**, then **Usage & Plans**, and choose **Switch to Pro**. Close it and upload again. | Prices and payments are simulated. The limit change is real. A plan can never turn on paid AI calls. |
+| 4:25 | In **Usage & Plans**, choose **Cancel plan**, then **End billing period**. | Now 11 of 10 documents: nothing is deleted, and only new uploads are blocked. |
 | 4:45 | Close by showing the [case study](case-study.md) and the latest CI run. | Live-model accuracy has not been measured. |
 
 `frontend/e2e/demo.spec.ts` performs these steps in a browser, and CI runs it on every change.
 
 If asked: demo questions do not count toward the monthly question limit, so the demo shows limits with documents. The storage
-limit works the same way, but these PDFs are too small to reach it. **Compare Selected** uses the same
-similarity threshold as questions, so raise it in Settings to leave out weakly related passages.
+limit works the same way, but these PDFs are too small to reach it. **Compare** uses the same
+minimum match as questions, so raise it in Settings, under Preferences, to leave out weakly related passages.
 
 ## Stop, repeat or remove
 

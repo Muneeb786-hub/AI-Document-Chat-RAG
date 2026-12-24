@@ -1,22 +1,39 @@
-# UI/UX Design System & Token Specifications
+# Interface design
 
-## Mission
-Deliver a state-of-the-art, polished portfolio user experience that feels like a top-tier modern SaaS product (Linear / Vercel / Perplexity aesthetic).
+The interface stays quiet so that documents, quotations and sources stand out. `frontend/src/app/globals.css` holds every token and
+shared class; use those before adding a new style.
 
-## Design System Tokens
-1. **Color Palette**:
-   - Backgrounds: Dark slate `#090d16`, elevated surface `#111827`, card borders `#1f293d`.
-   - Accents: Indigo/Violet glow `#6366f1` / `#8b5cf6`, Cyan highlights `#06b6d4`.
-   - Text: High contrast `#f9fafb`, muted secondary `#9ca3af`, subtle `#6b7280`.
-2. **Typography**:
-   - Modern clean sans-serif (Inter / System font stack).
-   - Clear visual hierarchy: H1 (24px bold), H2 (18px semibold), Body (14px regular), Code (13px JetBrains Mono / monospace).
-3. **Micro-Interactions**:
-   - Smooth token rendering with subtle cursor pulse during streaming.
-   - Hover states on interactive cards, buttons, and citation pills.
-   - Animated drag-and-drop zone with clear upload progress bars.
-4. **Layout Architecture**:
-   - 3-Pane / Split-Pane adaptive layout:
-     - Left: Document Library & active selection drawer.
-     - Center: Chat stream with markdown rendering & prompt input.
-     - Right: Document preview & source passage highlight inspector.
+## Principles
+
+- One accent color, for the main action, links and the selected source. Status text uses the warning and error colors, always with words.
+- Space and tone separate areas. Lines appear only where rows or columns would otherwise run together. There are no cards, badges,
+  gradients or decorative shadows; only floating menus and dialogs cast a shadow.
+- Actions have text labels. An icon stands alone only for search, dictation, the sidebar and row menus, and always has an accessible name.
+- The offline demo, simulated billing, limits, errors and missing permissions are stated in plain words where they matter.
+
+## Tokens
+
+- **Theme.** Light is the default. Dark is a choice under Settings, Preferences, kept in this browser. `data-theme` on `<html>` selects the
+  values, and a small script sets it before the first paint.
+- **Type.** The system sans-serif everywhere, quotations included. 16px for reading, 14px for controls and 13px for details. Monospace is
+  only for JSON and code.
+- **Spacing.** Multiples of 4px. Controls are 32px high with a mouse, and 44px on touch screens and below 1024px.
+
+## Layout
+
+| Width | Documents | Conversation | Source |
+| --- | --- | --- | --- |
+| 1280px and up | Sidebar, 296px | Center, text up to 640px wide | Column on the right, 400px, when a source is chosen |
+| 1024 to 1279px | Sidebar, replaced by an open source | Center | Column on the right |
+| Below 1024px | Its own screen | Main screen | Its own screen |
+
+- The question field sits below the conversation, never over it, and scrolls inside itself when a question is long.
+- Shortened file names always keep their last words, because versions and annexes differ there. The full name is the control's accessible
+  name and tooltip, and is written out in the row menu, the source and the phone document list.
+
+## Accessibility
+
+- Every dialog uses `ModalFrame`: it has a name, keeps keyboard focus inside, closes with Escape and returns focus to where it was opened.
+- Menus follow the arrow keys, Home, End and Escape.
+- `prefers-reduced-motion` and forced colors are respected.
+- Browser tests cover these behaviors in Chromium. Safari, Firefox and screen readers have not been tested.

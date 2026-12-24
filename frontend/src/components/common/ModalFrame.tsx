@@ -37,11 +37,11 @@ export function ModalFrame({ children, label, onClose, initialFocus, className =
   }}>{children}</dialog>;
 }
 
-export function DialogHead({ title, children, closeLabel, onClose }: { title: ReactNode; children?: ReactNode; closeLabel: string; onClose: () => void }) {
+export function DialogHead({ title, children, closeLabel, onClose }: { title: ReactNode; children?: ReactNode; closeLabel?: string; onClose?: () => void }) {
   return (
     <div className="dlg-head">
       <div><h2>{title}</h2>{children && <p className="small muted">{children}</p>}</div>
-      <button type="button" onClick={onClose} aria-label={closeLabel} className="btn">Close</button>
+      {onClose && <button type="button" onClick={onClose} aria-label={closeLabel} className="btn">Close</button>}
     </div>
   );
 }

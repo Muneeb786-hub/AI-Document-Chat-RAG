@@ -40,3 +40,24 @@ test('comparison and extraction send the threshold chosen in Settings', async ()
   await api.extractStructuredData('Metrics', ['a'], 0.35);
   assert.deepEqual(body, { query: 'Metrics', document_ids: ['a'], top_k: 4, score_threshold: 0.35, schema_type: 'general_metrics' });
 });
+
+test('a quoted answer is shown as passages only when every quotation is in its text', () => {
+  const { quotedPassages, turns } = load('../src/lib/answers.ts');
+  const citation = { kind: 'quoted_excerpt', snippet: 'Kept for 30 days.' };
+  const answer = { id: 'a', role: 'assistant', content: '[S1] policy.pdf\n```text\nKept for 30 days.\n```', citations: [citation] };
+  assert.equal(quotedPassages(answer), answer.citations);
+  for (const change of [{ content: 'Kept for 14 days.' }, { citations: [] }, { error: true }, { isStreaming: true }, { citations: [citation, { ...citation, kind: 'answer_reference' }] }]) {
+    assert.equal(quotedPassages({ ...answer, ...change }), null);
+  }
+  const ask = id => ({ id, role: 'user', content: id });
+  const shown = turns([{ id: 'welcome', role: 'assistant' }, ask('q1'), answer, ask('q2')]);
+  assert.deepEqual(Array.from(shown, turn => [turn.question?.id, turn.answer?.id]), [['q1', 'a'], ['q2', undefined]]);
+});
+
+test('a shortened file name keeps its last words and never loses a character', () => {
+  const { splitName } = load('../src/lib/fileName.ts');
+  const end = name => splitName(name)[1];
+  assert.equal(end('Security policy for all subsidiaries (final) v3.2.pdf'), ' v3.2.pdf');
+  assert.equal(end('supplier_agreement_2026_annex_B.pdf'), 'annex_B.pdf');
+  for (const name of ['a', 'a.pdf', '日本語の契約書類一覧.pdf', '👩‍💻👩‍💻.pdf', 'averyveryveryverylongnamewithoutanybreaks.pdf', '']) assert.equal(splitName(name).join(''), name);
+});

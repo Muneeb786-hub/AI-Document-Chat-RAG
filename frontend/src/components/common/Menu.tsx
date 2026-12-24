@@ -13,13 +13,17 @@ export function Menu({ label, header, items, children, className = 'btn', disabl
   const options = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
   const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
 
-  useLayoutEffect(() => {
-    if (!open || !menu.current || !trigger.current) return;
+  const place = () => {
+    if (!menu.current || !trigger.current) return;
     const button = trigger.current.getBoundingClientRect(), { offsetWidth: width, offsetHeight: height } = menu.current;
     const above = button.bottom + height + 8 > window.innerHeight;
     menu.current.style.left = `${Math.max(8, Math.min(button.right - width, window.innerWidth - width - 8))}px`;
     menu.current.style.top = `${above ? Math.max(8, button.top - height - 4) : button.bottom + 4}px`;
-    menu.current.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -27,10 +31,9 @@ export function Menu({ label, header, items, children, className = 'btn', disabl
       const target = event.target as Node;
       if (!menu.current?.contains(target) && !trigger.current?.contains(target)) setOpen(false);
     };
-    const moved = () => setOpen(false);
     document.addEventListener('pointerdown', outside, true);
-    window.addEventListener('resize', moved);
-    return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', moved); };
+    window.addEventListener('resize', place);
+    return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', place); };
   }, [open]);
 
   return <>
