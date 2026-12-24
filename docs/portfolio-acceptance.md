@@ -10,13 +10,13 @@ Before demonstrating a release:
    ranking settings and limitations; do not present scripted-generation tests as measured model quality.
 2. Run the documented Docker smoke workflow: deny anonymous access, upload a PDF, retrieve and inspect
    an exact source span, restart without changing IDs/hashes, then delete and verify retrieval is empty.
-3. Test keyboard entry of the workspace token, document selection, query submission and source-inspector
+3. Test keyboard sign-in, document selection, query submission and source-inspector
    navigation; check visible focus, usable names and announced errors. A manual accessibility review
    remains required; CI build success is not an accessibility certification.
 4. Run an offline snapshot/restore drill in disposable directories. Never demonstrate recovery against
    an active workspace or use `down --volumes` on valuable data.
-5. Show the shared-workspace warning, demo label, refusal case and provider-failure behavior. Explain
-   missing OCR, single-worker storage and the need to configure personal credentials for private corpora, and the absence of general semantic guarantees.
+5. Follow the [guided walkthrough](demo-walkthrough.md). Explain missing OCR, single-worker storage, simulated billing and the
+   absence of general semantic guarantees.
 
 For incidents, use the response's X-Request-ID to locate local `http_request` and `service_stage`
 entries. Stage events expose bounded stage names, elapsed time, outcome and process-local cumulative

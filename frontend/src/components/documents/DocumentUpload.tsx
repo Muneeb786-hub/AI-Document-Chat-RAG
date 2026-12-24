@@ -6,7 +6,7 @@ import { UploadCloud, AlertCircle, Loader2, Sparkles } from 'lucide-react';
 interface DocumentUploadProps {
   onUpload: (file: File) => Promise<void>;
   onLoadSample?: () => Promise<void>;
-  uploadingFiles: { filename: string; progress: number }[];
+  uploadingFiles: { filename: string }[];
 }
 
 export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: DocumentUploadProps) {
@@ -27,11 +27,8 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
       return;
     }
 
-    try {
-      await onUpload(file);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to process PDF.');
-    }
+    // The workspace shows any failure from the server above the documents.
+    await onUpload(file);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -134,9 +131,9 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
 
       {/* Error Alert */}
       {errorMessage && (
-        <div role="alert" className="flex items-center space-x-2 p-2.5 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-xs">
+        <div role="alert" className="flex items-start space-x-2 p-2.5 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-xs">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span className="truncate">{errorMessage}</span>
+          <span className="min-w-0 break-words">{errorMessage}</span>
         </div>
       )}
 
@@ -148,22 +145,11 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
               key={idx}
               className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-1.5"
             >
-              <div className="flex items-center justify-between text-slate-300">
-                <div className="flex items-center space-x-1.5 truncate max-w-[200px]">
-                  <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin shrink-0" />
-                  <span className="truncate font-medium">{file.filename}</span>
-                </div>
-                <span className="text-indigo-400 font-semibold">{file.progress}%</span>
+              <div className="flex items-center space-x-1.5 text-slate-300">
+                <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin shrink-0" />
+                <span className="min-w-0 truncate font-medium">{file.filename}</span>
               </div>
-              <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                <div
-                  className="bg-gradient-to-r from-indigo-500 to-cyan-400 h-full transition-all duration-300 rounded-full"
-                  style={{ width: "100%" }}
-                />
-              </div>
-              <p className="text-[10px] text-slate-500">
-                Uploading and indexing…
-              </p>
+              <p role="status" className="text-[11px] text-slate-400">Uploading and indexing…</p>
             </div>
           ))}
         </div>

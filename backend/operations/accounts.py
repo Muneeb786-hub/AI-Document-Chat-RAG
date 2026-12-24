@@ -274,13 +274,15 @@ def upgrade(vectors, snapshot):
             raise
 
 
-def create_first_admin(vectors, email, links_output, app_url):
-    """Set up accounts on an installation that holds no documents."""
+def create_first_admin(vectors, emails, links_output, app_url):
+    """Set up accounts on an installation that holds no documents. Each person gets a workspace of their own."""
     def require_empty(current):
         if current:
             raise ValueError('This workspace already holds documents. Use migrate instead')
     vectors = private_directory(vectors)
-    return _migrate(vectors, {'legacy': email}, links_output, app_url, require_empty, new=not (vectors / DATABASE).exists(), base='free')
+    first, *others = [emails] if isinstance(emails, str) else emails
+    mapping = {'legacy': first} | {f'admin-{number}': email for number, email in enumerate(others, 2)}
+    return _migrate(vectors, mapping, links_output, app_url, require_empty, new=not (vectors / DATABASE).exists(), base='free')
 
 
 def _create_empty_tables(db):
@@ -379,7 +381,7 @@ def main(arguments=None):
         command = commands.add_parser(name, help=text)
         command.add_argument('--vectors', required=True, type=Path)
         if name == 'create-admin':
-            command.add_argument('--email', required=True)
+            command.add_argument('--email', required=True, action='append', help='Repeat for more people, each with a separate workspace')
         else:
             command.add_argument('--mapping', required=True, type=Path, help='Private JSON file of owner IDs to email addresses')
         if name == 'migrate':

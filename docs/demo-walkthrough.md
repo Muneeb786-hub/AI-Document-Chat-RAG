@@ -1,73 +1,69 @@
-# Five-minute demo walkthrough
+# Five-minute guided demo
 
-Use a disposable local **demo-mode** workspace and synthetic text-searchable PDFs. No provider key,
-cloud account or paid service is needed. Follow the README's Docker commands. Enter the disposable
-workspace token before recording; never display it. The shared demo token grants the same corpus to
-all holders. Personal credentials can instead enable private corpora; see [access setup](high-findings-remediation.md).
+Everything runs on your computer with synthetic PDFs. It needs no provider key, makes no paid call and costs nothing.
+**Demo answers are passages quoted word for word, not written by a model. Plans and payments are simulated.**
 
-## Synthetic material
+## Set up
 
-Prepare two one-page text-searchable PDFs locally (print these sentences to PDF). Do not use scans:
+You need Docker with Compose, and Python 3.9 or later. The first build downloads the base images and packages and takes several
+minutes, so do it before you present.
 
-- `lyra-policy.pdf`: **Lyra production backups are retained for 30 days.**
-- `orion-policy.pdf`: **Orion production backups are retained for 14 days.**
+```sh
+python3 scripts/demo.py start
+```
 
-The browser tests generate equivalent PDFs without extra tools. Screenshots use `browser-desktop.pdf`
-for the single-document flow and two `operations.pdf` files for the same-name comparison regression.
-These are test fixtures, not customer policies. OCR is unsupported; do not imply scanned pages work.
+Open **http://localhost:3002**. The script creates these accounts and writes their random passwords to `.demo/accounts.json`:
 
-| Time | Action | Explain |
+| Account | Role | Workspace | Documents |
+| --- | --- | --- | --- |
+| `maya@lyra.example.test` | Admin | Lyra Operations | 2 |
+| `ravi@lyra.example.test` | Reader | Lyra Operations | The same 2 |
+| `omar@orion.example.test` | Admin | Orion Operations | 10, the Free plan's limit |
+
+Two more PDFs wait in `.demo/pdfs/upload-yourself/`. `.demo` is a hidden folder that Git ignores; in a macOS file dialog press
+Cmd+Shift+. to show it. Use a second browser profile or private window to stay signed in as two people.
+
+## Walk through
+
+| Time | Do | Say |
 | --- | --- | --- |
-| 0:00 | Open the workspace after token entry | Demo mode uses lexical retrieval and literal excerpts; no generated model answer or provider call. |
-| 0:25 | Expand the sidebar and upload `lyra-policy.pdf` | Source bytes, metadata and index persist on disk; upload failures remain visible. |
-| 0:55 | Select Lyra; ask “How many days are Lyra production backups retained?” | Document selection scopes retrieval. The expected excerpt states 30 days; similarity is not confidence. |
-| 1:25 | Open S1; inspect the highlight, page and source range | Offsets refer to extracted page text, not a rendered PDF. Keyboard tabs use arrows/Home/End; Escape closes the narrow modal and restores focus. |
-| 2:00 | Close the inspector and mark the answer helpful | The vote is saved privately after API success. It is client-reported metadata, not proof of correct generation. Chat history remains memory-only. |
-| 2:20 | Upload Orion, select both, then choose Compare Selected | Retrieve evidence for “production backups retained days”. Columns use document IDs; cells should show 30 and 14 days. These are excerpts, not inferred metrics. |
-| 3:00 | Restart only the backend; reload and re-enter the same token | Documents and the index survive; in-memory chat and credentials clear. Keep the same project and volumes. |
-| 3:40 | Delete both demo documents; query again | With no indexed evidence, expect the explicit no-evidence response and no citations. Deletion removes the active documents/index and associated votes. |
-| 4:15 | Show CI, evaluation limits and the audit | Automated fixtures test ranking, offsets, refusal and failure handling; they do not measure general live-model accuracy or certify enterprise security. |
+| 0:00 | Sign in as **Maya**. Point at the demo banner. | Sessions are random cookies that page scripts cannot read. The server stores only their hashes. |
+| 0:25 | Choose **Open documents** and upload `lyra-remote-work.pdf`. Choose **Select All**. | A PDF is parsed in a separate process with time and memory limits. A SQLite journal lets an interrupted upload recover after a restart. |
+| 1:00 | Ask: **How many days are Lyra production backups retained?** | Retrieval searches only the selected documents of this workspace. Demo mode ranks by matching words and quotes the passages. |
+| 1:25 | Choose **S1**. | The highlight is the exact stored range of characters on page 2, not a text search for something similar. |
+| 1:50 | Reload the page. Open **Conversations** and reopen the question. | The answer was saved before it was sent. Deleting a document also erases saved answers that quote it. |
+| 2:15 | Sign out, then sign in as **Ravi**. Open the sidebar and **Conversations**. | A reader can ask but has no upload, rebuild or delete. The server refuses those too. Maya's conversation is not listed: conversations are private, even from admins. |
+| 2:55 | Sign out, then sign in as **Omar**. Choose **Select all documents** and ask the **same question about Lyra**. | The answer quotes Orion's 14 days. Nothing from Lyra can appear, because the workspace comes from the server's own membership records. |
+| 3:30 | Upload `orion-site-checklist-10.pdf`. | The Free plan holds 10 documents, so this one is refused. The check and the insert share one transaction, so simultaneous uploads cannot pass it together. |
+| 3:55 | Open **Account** and choose **Switch to Pro**. Close it and upload again. | Prices and payments are simulated. The limit change is real. A plan can never turn on paid AI calls. |
+| 4:25 | In **Account**, choose **Cancel plan**, then **End billing period**. | Now 11 of 10 documents: nothing is deleted, and only new uploads are blocked. |
+| 4:45 | Close by showing the [case study](case-study.md) and the latest CI run. | Live-model accuracy has not been measured. |
 
-An unrelated question can still retrieve lexical neighbors in demo mode. Use the **empty-corpus**
-step for a deterministic no-evidence demonstration; do not promise semantic answerability detection.
-A failed provider stream is tested locally by browser interception, not by sending paid requests.
-Do not present those injected test responses as real provider outages.
+`frontend/e2e/demo.spec.ts` performs these steps in a browser, and CI runs it on every change.
 
-## Plans and simulated billing
+If asked: demo questions do not count toward the monthly question limit, so the demo shows limits with documents. The storage
+limit works the same way, but these PDFs are too small to reach it. **Compare Selected** finds little in demo mode unless the
+topic repeats a document's own words, because it uses a stricter match than questions do.
 
-This part needs a separate, disposable accounts workspace. Everything runs locally with synthetic data and costs nothing.
-
-1. Follow [New installation](deployment.md#new-installation), adding `SIMULATED_BILLING=true` to the first `export` line.
-2. Sign in and open **Account**. The workspace is on Free: 50 questions, 10 documents and 50 MB.
-3. Choose **Switch to Pro**, then **Switch to Team**. The limits rise at once and usage carries over.
-4. Choose **Simulate failed payment**, then **Simulate successful payment**. The plan stays throughout.
-5. Choose **Switch to Pro**. Team stays until you choose **End billing period**.
-6. Choose **Cancel plan**, then **End billing period**. The workspace returns to Free and no document is deleted.
-7. Invite a reader from **Members**. They see the plan and usage, but no billing controls.
-
-Say clearly that the prices and payments are simulated. Demo answers do not count as questions, so to show a limit being
-reached, upload more than 10 small PDFs on Free: the eleventh is refused, and the others can still be read and deleted.
-
-## Restart and reproduce
+## Stop, repeat or remove
 
 ```sh
-docker compose restart backend
-docker compose up -d --wait --wait-timeout 180
+python3 scripts/demo.py stop     # keep the data; "start" continues where you left off
+python3 scripts/demo.py reset    # delete the demo's data and set it up again; use this before presenting
+python3 scripts/demo.py remove   # delete the demo's data
 ```
 
-Do not use `down --volumes` on valuable data. In a separate disposable workspace, export its token
-and run from `frontend/`:
+- The demo has its own Compose project, `document-chat-demo`, with its own volumes and generated passwords. `reset` and `remove` delete
+  only those, and refuse to continue if a volume of that name was not created by the demo.
+- A `.env` file or exported variable, such as a real `OPENAI_API_KEY`, does not reach it.
+- It uses ports 3002 and 8008 on this computer only, and changes nothing if another program uses them.
+- If setup is interrupted, run `reset`.
+
+To check the walkthrough yourself and optionally refresh the [screenshots](screenshots/README.md), from `frontend/` right after a `reset`:
 
 ```sh
-npm ci --no-audit --no-fund
+npm ci
 npx playwright install chromium
-npm run test:e2e
-# Opt-in: refresh actual synthetic UI captures, including phone and comparison views
-PORTFOLIO_SCREENSHOTS=1 npm run test:e2e
+E2E_DEMO=1 npm run test:e2e
+E2E_DEMO=1 PORTFOLIO_SCREENSHOTS=1 npm run test:e2e   # needs another reset first
 ```
-
-The six flows cover upload, exact highlights, successful/failed feedback, incomplete/error streams,
-keyboard focus and same-named document comparison. They delete their own documents in cleanup.
-Docker restart/private-ownership checks are separate CI smoke tests. See [screenshots](screenshots/README.md)
-and the [current audit](final-technical-audit.md). No public deployment or independent accessibility,
-security or model-quality certification is implied.

@@ -112,6 +112,7 @@ docker compose up -d --wait
 
 Open the link in `private/links.tsv` to choose a password, then delete that file. Links work once and expire
 after 72 hours. Invite everyone else from **Members** in the application. No email is sent.
+Repeat `--email` to create more admins, each with a separate workspace.
 
 ### Existing installation
 
@@ -168,7 +169,7 @@ yet start at zero. Every existing workspace is recorded as having its **original
 ### Demonstrating plans
 
 Set `SIMULATED_BILLING=true` with `ACCESS_MODE=accounts` and restart the backend. It is free and needs no outside account.
-See [what is simulated](access-model.md#simulated-plans-and-billing) and the [walkthrough](demo-walkthrough.md#plans-and-simulated-billing).
+See [what is simulated](access-model.md#simulated-plans-and-billing). The [guided demo](demo-walkthrough.md) sets all of this up for you.
 
 ### Helping people later
 

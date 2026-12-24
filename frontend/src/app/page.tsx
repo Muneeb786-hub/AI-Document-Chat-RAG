@@ -36,6 +36,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
   const signedIn = role !== undefined;
   const {
     documents,
+    listState,
     error,
     selectedDocIds,
     selectionNotice,
@@ -141,6 +142,7 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
           isOpen={isSidebarOpen}
           onToggleOpen={() => setIsSidebarOpen((prev) => !prev)}
           documents={documents}
+          listState={listState}
           selectedDocIds={selectedDocIds}
           selectionNotice={selectionNotice}
           activePreviewDoc={activePreviewDoc}
@@ -169,6 +171,12 @@ function Workspace({ demoMode, role }: { demoMode: boolean; role?: Role }) {
             isStreaming={isStreaming}
             activeCitation={activeCitation}
             selectedDocCount={selectedDocIds.length}
+            documentCount={documents.length}
+            listState={listState}
+            demoMode={demoMode}
+            canWrite={canWrite}
+            onOpenDocuments={() => setIsSidebarOpen(true)}
+            onSelectAll={selectAllDocuments}
             onSendMessage={sendMessage}
             onAskExactly={question => void sendMessage(question, true)}
             onStopStreaming={stopStreaming}

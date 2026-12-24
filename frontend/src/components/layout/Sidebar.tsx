@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { DocumentItem } from '@/types/document';
+import type { ListState } from '@/hooks/useDocuments';
 import { DocumentUpload } from '../documents/DocumentUpload';
 import { DocumentList } from '../documents/DocumentList';
 
@@ -15,10 +16,11 @@ interface SidebarProps {
   isOpen: boolean;
   onToggleOpen: () => void;
   documents: DocumentItem[];
+  listState: ListState;
   selectedDocIds: string[];
   selectionNotice: string | null;
   activePreviewDoc: DocumentItem | null;
-  uploadingFiles: { filename: string; progress: number }[];
+  uploadingFiles: { filename: string }[];
   onUpload: (file: File) => Promise<void>;
   onLoadSample?: () => Promise<void>;
   onToggleSelect: (id: string) => void;
@@ -35,6 +37,7 @@ export function Sidebar({
   isOpen,
   onToggleOpen,
   documents,
+  listState,
   selectedDocIds,
   selectionNotice,
   activePreviewDoc,
@@ -112,6 +115,7 @@ export function Sidebar({
       <div className="flex-1 min-h-0">
         <DocumentList
           documents={documents}
+          listState={listState}
           selectedDocIds={selectedDocIds}
           selectionNotice={selectionNotice}
           activePreviewDoc={activePreviewDoc}

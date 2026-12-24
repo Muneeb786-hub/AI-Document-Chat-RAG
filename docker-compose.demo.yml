@@ -1,0 +1,27 @@
+# Guided offline demo, always used through scripts/demo.py. The literal values here win over .env and the shell.
+services:
+  backend:
+    environment:
+      - APP_MODE=demo
+      - ACCESS_MODE=accounts
+      - SIMULATED_BILLING=true
+      - OPENAI_API_KEY=
+      - ALLOW_EXTERNAL_AI=false
+      - PAID_AI_ENABLED=false
+      - MONTHLY_AI_BUDGET_USD=0
+      - FOLLOW_UP_QUESTIONS=false
+      - WORKSPACE_ACCESS_TOKEN=
+      - USER_CREDENTIALS=
+      - LEGACY_OWNER_ID=
+      # Both ports are reachable from this computer only, and Safari refuses Secure cookies on http://localhost.
+      - SECURE_COOKIES=false
+      - BACKEND_CORS_ORIGINS=["http://localhost:3002"]
+
+# scripts/demo.py deletes a volume only when it carries this label.
+volumes:
+  chroma_data:
+    labels:
+      document-chat.disposable-demo: "true"
+  uploads_data:
+    labels:
+      document-chat.disposable-demo: "true"

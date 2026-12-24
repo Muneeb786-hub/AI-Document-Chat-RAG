@@ -11,7 +11,7 @@ PATTERNS = ('security/*.json', 'scripts/*.py', 'backend/app/**/*.py', 'backend/o
             'frontend/package.json', 'frontend/package-lock.json', 'frontend/next.config.ts',
             'frontend/tsconfig.json', 'frontend/postcss.config.mjs', 'frontend/eslint.config.mjs',
             'backend/.dockerignore', 'frontend/.dockerignore',
-            'frontend/Dockerfile', 'docker-compose.yml', '.github/workflows/*.yml')
+            'frontend/Dockerfile', 'docker-compose*.yml', '.github/workflows/*.yml')
 
 
 def fingerprint(root):

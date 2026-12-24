@@ -137,6 +137,13 @@ jobs:
           path: /tmp/image-security
           if-no-files-found: ignore
           retention-days: 7
+      - name: Set up the guided demo as documented and walk through it
+        run: |
+          docker compose down --volumes
+          python scripts/demo.py start
+          (cd frontend && E2E_DEMO=1 npm run test:e2e)
+          python scripts/demo.py start
+          python scripts/demo.py remove
       - if: always()
         run: docker compose down --volumes
 

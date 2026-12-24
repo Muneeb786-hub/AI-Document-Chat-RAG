@@ -1,4 +1,7 @@
-# Final technical audit — current portfolio state
+# Technical audit of 11 December 2026
+
+> **Historical record.** It describes commit `d88a9d3`, before accounts, roles, saved conversations, usage limits and simulated billing.
+> For the current state see the [README](../README.md), the [case study](case-study.md) and the [advisory review](advisory-review.md).
 
 Reviewed **11 December 2026** against runtime commit `d88a9d3`. The accompanying portfolio update
 changes documentation and screenshot capture only. This consolidates the earlier `ff0d832` audit;

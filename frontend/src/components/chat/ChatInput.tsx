@@ -17,6 +17,7 @@ interface ChatInputProps {
   onStopStreaming: () => void;
   isStreaming: boolean;
   selectedDocCount: number;
+  showSuggestions: boolean;
 }
 
 const PROMPT_SUGGESTIONS = [
@@ -46,6 +47,7 @@ export function ChatInput({
   onStopStreaming,
   isStreaming,
   selectedDocCount,
+  showSuggestions,
 }: ChatInputProps) {
   const [input, setInput] = useState('');
   const [isListening, setIsListening] = useState(false);
@@ -137,7 +139,7 @@ export function ChatInput({
   return (
     <div className="relative border-t border-slate-800/80 bg-slate-950/80 backdrop-blur-xl p-4 space-y-2.5">
       {/* Quick Prompt Suggestions */}
-      {selectedDocCount > 0 && !input && !isStreaming && (
+      {showSuggestions && selectedDocCount > 0 && !input && !isStreaming && (
         <div className="flex items-center space-x-2 overflow-x-auto pb-1 custom-scrollbar">
           <span className="flex items-center space-x-1 text-[11px] text-slate-500 shrink-0 font-medium">
             <Compass className="w-3 h-3 text-indigo-400" />
@@ -171,6 +173,7 @@ export function ChatInput({
       >
         <textarea
           ref={textareaRef}
+          aria-label="Your question"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}

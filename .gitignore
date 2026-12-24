@@ -77,3 +77,6 @@ frontend/playwright-report/
 
 # Operator files: owner mappings, one-time links and snapshots
 /private/
+
+# Guided demo: disposable passwords and generated PDFs (scripts/demo.py)
+/.demo/

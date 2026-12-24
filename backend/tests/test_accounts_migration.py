@@ -113,6 +113,19 @@ def test_empty_installation_gets_a_first_admin(tmp_path):
     assert links.read_text().startswith('first@example.test\thttp://localhost:3000/activate#token=')
 
 
+def test_several_first_admins_each_get_a_separate_workspace(tmp_path):
+    vectors, links = tmp_path / 'vectors', tmp_path / 'links.tsv'
+    accounts.main(['create-admin', '--vectors', str(vectors), '--email', 'one@example.test', '--email', 'two@example.test',
+                   '--links-output', str(links), '--app-url', URL])
+    db = sqlite3.connect(vectors / 'documents.sqlite3')
+    rows = db.execute('SELECT u.email,m.workspace_id,m.role,p.base FROM users u JOIN memberships m ON m.user_id=u.id '
+                      'JOIN workspace_plans p ON p.workspace_id=m.workspace_id ORDER BY u.email').fetchall()
+    db.close()
+    assert [(email, role, base) for email, _, role, base in rows] == [('one@example.test', 'admin', 'free'), ('two@example.test', 'admin', 'free')]
+    assert rows[0][1] != rows[1][1]
+    assert len(links.read_text().splitlines()) == 2
+
+
 def test_first_admin_setup_never_claims_existing_documents(personal):
     before = personal.dump()
     with pytest.raises(ValueError, match='already holds documents'):
