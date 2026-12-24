@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { closeDocuments, documentAction, narrow, openDocuments, openSettings, opener as openerFor } from './helpers';
 const token = process.env.WORKSPACE_ACCESS_TOKEN;
 if (!token) throw new Error('Use a disposable demo workspace and set WORKSPACE_ACCESS_TOKEN');
 const api = 'http://localhost:8008/api/v1';
@@ -26,8 +27,8 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
     await field.fill(token!);
     await field.press('Tab');
     await page.getByRole('button', { name:'Open workspace', exact:true }).press('Enter');
-    await page.getByRole('button', { name:'Expand Document Sidebar (Cmd+B)', exact:true }).click();
-    const upload = page.getByRole('button', { name:'Upload PDF', exact:true });
+    await openDocuments(page);
+    const upload = page.getByRole('button', { name:'Add PDFs', exact:true });
     await upload.focus();
     const chooser = page.waitForEvent('filechooser');
     await upload.press('Enter');
@@ -38,11 +39,11 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
     expect(uploaded.status()).toBe(201);
     docId = (await uploaded.json()).document.id;
     await expect(page.getByText(name, {exact:true})).toBeVisible();
-    await page.getByRole('button', {name:'Collapse Sidebar (Cmd+B)',exact:true}).click();
+    await closeDocuments(page);
     const input = page.getByRole('textbox');
     await input.fill('How many days are Lyra production backups retained?');
     await input.press('Enter');
-    const source = page.getByRole('button', {name:`S1 ${name} p.1`,exact:true});
+    const source = page.getByRole('button', {name:`S1 ${name} page 1`,exact:true});
     const helpful = page.getByRole('button',{name:'Mark response helpful',exact:true});
     const saved = page.waitForResponse(response=>response.url().includes('/feedback/') && response.request().method()==='PUT');
     await helpful.click();
@@ -65,8 +66,10 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
 
     await source.click();
     await expect(page.locator('mark')).toHaveText('Lyra production backups are retained for 30 days.');
-    const sourceTab = page.getByRole('tab', {name:'Source text',exact:true});
-    await expect(sourceTab).toBeFocused(); await sourceTab.press('End');
+    await expect(narrow(page) ? page.getByRole('button',{name:'Conversation',exact:true}) : page.getByRole('region',{name:'Source text',exact:true})).toBeFocused();
+    await page.getByRole('dialog').or(page.getByRole('complementary',{name:'Source inspector'})).getByText('Advanced',{exact:true}).click();
+    const sourceTab = page.getByRole('tab', {name:'All passages',exact:true});
+    await sourceTab.press('End');
     await expect(page.getByRole('tab',{name:'JSON',exact:true})).toBeFocused();
     await page.getByRole('tab',{name:'JSON',exact:true}).press('Home');
     await expect(sourceTab).toBeFocused();
@@ -84,7 +87,7 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
       await source.click();
     }
 
-    await page.getByRole('button',{name:'Close source inspector',exact:true}).click();
+    await page.getByRole('button',{name:narrow(page)?'Conversation':'Close source',exact:true}).click();
     await expect(source).toBeFocused();
     const reference = 'a'.repeat(32);
     await page.route('**/api/v1/chat/stream', route=>route.fulfill({status:200,contentType:'text/event-stream',
@@ -106,7 +109,7 @@ test('keyboard upload, real retrieval, exact citation, and safe stream failure',
     await expect(incomplete.getByRole('button',{name:/^S\d /})).toHaveCount(0);
     await page.unroute('**/api/v1/chat/stream');
     await input.fill('Lyra backups retained days'); await input.press('Enter');
-    await expect(page.getByRole('button',{name:`S1 ${name} p.1`,exact:true})).toHaveCount(2);
+    await expect(page.getByRole('button',{name:`S1 ${name} page 1`,exact:true})).toHaveCount(2);
     await page.reload();
     await expect(page.getByLabel('Workspace access token',{exact:true})).toBeVisible();
   } finally {
@@ -125,10 +128,10 @@ test('same-named documents stay separate in the evidence comparison table', asyn
     }
     await page.goto('/'); await page.getByLabel('Workspace access token',{exact:true}).fill(token!);
     await page.getByRole('button',{name:'Open workspace',exact:true}).click();
-    await page.getByRole('button',{name:'Expand Document Sidebar (Cmd+B)',exact:true}).click();
+    await openDocuments(page);
     await expect(page.getByText('operations.pdf',{exact:true})).toHaveCount(2);
-    await page.getByRole('button',{name:'Select All',exact:true}).click();
-    await page.getByRole('button',{name:'Compare Selected (2)',exact:true}).click();
+    await page.getByRole('button',{name:'Select all',exact:true}).click();
+    await page.getByRole('button',{name:'Compare 2 documents',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Compare documents',exact:true});
     const regions=ids.map(id=>dialog.locator('section').filter({hasText:id}));
     for (const region of regions) await expect(region.getByRole('heading',{name:'operations.pdf',exact:true})).toBeVisible();
@@ -139,7 +142,7 @@ test('same-named documents stay separate in the evidence comparison table', asyn
     await expect(regions[1]).toContainText('14 days'); await expect(regions[1]).not.toContainText('30 days');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('button',{name:'Compare Selected (2)',exact:true})).toBeFocused();
+    await expect(page.getByRole('button',{name:'Compare 2 documents',exact:true})).toBeFocused();
   } finally { for (const id of ids) expect((await request.delete(`${api}/documents/${id}`,{headers})).ok()).toBeTruthy(); }
 });
 
@@ -156,22 +159,23 @@ test('selection limits are explained and never produce an oversized request', as
   });
   await page.goto('/'); await page.getByLabel('Workspace access token',{exact:true}).fill(token!);
   await page.getByRole('button',{name:'Open workspace',exact:true}).click();
-  await page.getByRole('button',{name:'Expand Document Sidebar (Cmd+B)',exact:true}).click();
-  await page.getByRole('button',{name:'Select All',exact:true}).click();
+  await openDocuments(page);
+  await page.getByRole('button',{name:'Select all',exact:true}).click();
   await expect(page.getByText('20 of 20 selected',{exact:true})).toBeVisible();
   await expect(page.getByRole('status').filter({hasText:'Selected 20 of 22 searchable documents.'})).toBeVisible();
-  const compare=page.getByRole('button',{name:/^Compare Selected/});
+  const compare=page.getByRole('button',{name:/^Compare \d+ documents/});
   await expect(compare).toBeDisabled();
   await expect(page.getByText('Compare supports up to 10 documents. Deselect 10 to compare.',{exact:true})).toBeVisible();
-  await page.getByText('limit-21.pdf',{exact:true}).click();
+  // Playwright waits for aria-disabled controls to be enabled; a person can still choose this one and is told why.
+  await page.getByText('limit-21.pdf',{exact:true}).click({force:true});
   await expect(page.getByRole('status').filter({hasText:'You can select up to 20 documents.'})).toBeVisible();
   await expect(page.getByText('20 of 20 selected',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Collapse Sidebar (Cmd+B)',exact:true}).click();
+  await closeDocuments(page);
   const input=page.getByRole('textbox');
   await input.fill('Synthetic question'); await input.press('Enter');
   await expect(page.getByText('Synthetic answer',{exact:true})).toBeVisible();
   expect(sent).toHaveLength(1); expect(new Set(sent[0]).size).toBe(20);
-  await page.getByRole('button',{name:'Expand Document Sidebar (Cmd+B)',exact:true}).click();
+  await openDocuments(page);
   for (let i=10;i<20;i++) await page.getByText(`limit-${i}.pdf`,{exact:true}).click();
   await expect(page.getByText('10 of 20 selected',{exact:true})).toBeVisible();
   await expect(compare).toBeEnabled();
@@ -189,7 +193,7 @@ test('several dropped PDFs are all added, compared with an ordinary question, an
     await page.goto('/');
     await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
     await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
-    await page.getByRole('button', { name: 'Expand Document Sidebar (Cmd+B)', exact: true }).click();
+    await openDocuments(page);
     const files = [
       { name: 'lyra-handbook.pdf', bytes: [...syntheticPdf('Lyra staff may work from home three days a week. Backups are kept for 30 days and tested quarterly. Expenses need approval.')] },
       { name: 'notes.txt', bytes: [65] },
@@ -200,13 +204,13 @@ test('several dropped PDFs are all added, compared with an ordinary question, an
       for (const item of items) transfer.items.add(new File([new Uint8Array(item.bytes)], item.name));
       return transfer;
     }, files);
-    await page.getByRole('button', { name: 'Upload PDF', exact: true }).dispatchEvent('drop', { dataTransfer: dropped });
+    await page.getByRole('button', { name: 'Add PDFs', exact: true }).dispatchEvent('drop', { dataTransfer: dropped });
     await expect(page.getByRole('alert').filter({ hasText: 'notes.txt: Only PDF documents are supported' })).toBeVisible();
     for (const name of ['lyra-handbook.pdf', 'orion-handbook.pdf']) await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Uploading and indexing…')).toHaveCount(0);
     expect(ids).toHaveLength(2);
 
-    await page.getByRole('button', { name: 'Compare Selected (2)', exact: true }).click();
+    await page.getByRole('button', { name: 'Compare 2 documents', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Compare documents', exact: true });
     await expect(dialog.getByRole('region', { name: 'lyra-handbook.pdf', exact: true })).toBeVisible();
     await dialog.getByLabel('Topic').fill('How long are backups kept?');
@@ -215,17 +219,17 @@ test('several dropped PDFs are all added, compared with an ordinary question, an
     await expect(dialog.getByRole('region', { name: 'orion-handbook.pdf', exact: true })).toContainText('kept for 14 days');
     await page.keyboard.press('Escape');
 
-    const remove = page.getByRole('button', { name: 'Delete Document', exact: true });
-    await expect(remove).toHaveCount(2);
-    await remove.first().click();
+    const rows = page.getByRole('list', { name: 'Documents' }).getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await documentAction(page, 'lyra-handbook.pdf', 'Delete');
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
-    await expect(remove).toHaveCount(2);
+    await expect(rows).toHaveCount(2);
     expect((await (await request.get(`${api}/documents`, { headers })).json()).total).toBe(2);
-    await remove.first().click();
+    await documentAction(page, 'lyra-handbook.pdf', 'Delete');
     const deleted = page.waitForResponse(response => response.request().method() === 'DELETE');
     await page.getByRole('button', { name: 'Yes, delete', exact: true }).click();
     expect((await deleted).ok()).toBe(true);
-    await expect(remove).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
   } finally { for (const id of ids) await request.delete(`${api}/documents/${id}`, { headers }); }
 });
 
@@ -248,15 +252,19 @@ test('a readable name, a reachable delete question, a printable answer and one t
     await page.goto('/');
     await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
     await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
-    await page.getByRole('button', { name: 'Expand Document Sidebar (Cmd+B)', exact: true }).click();
+    await openDocuments(page);
     await expect(page.getByText(name, { exact: true })).toBeVisible();
 
-    const last = page.getByRole('button', { name: 'Delete Document', exact: true }).last();
+    const last = page.getByRole('button', { name: 'Actions for fourth.pdf', exact: true });
     const question = page.getByRole('dialog', { name: 'Delete fourth.pdf?' });
     const keep = question.getByRole('button', { name: 'Keep' }), remove = question.getByRole('button', { name: 'Yes, delete' });
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
+      if (width === 640) await openDocuments(page);
+      await expect(last).toBeVisible();
       await last.focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('End');
       await page.keyboard.press('Enter');
       await expect(keep).toBeFocused();
       for (const control of [keep, remove]) {
@@ -276,16 +284,13 @@ test('a readable name, a reachable delete question, a printable answer and one t
       if (route.request().method() === 'DELETE') rows = rows.slice(0, 3);
       return route.fulfill({ json: { message: 'Deleted', doc_id: 'x' }, headers: cors });
     });
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
+    for (const key of ['Enter', 'End', 'Enter', 'Tab', 'Enter']) await page.keyboard.press(key);
     await expect(page.getByText('fourth.pdf', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Document Corpus (3)' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Documents (3)' })).toBeFocused();
     await page.setViewportSize({ width: 1024, height: 640 });
 
     // Extraction needs a live provider, so only the request is checked here.
-    await page.getByRole('button', { name: 'Collapse Sidebar (Cmd+B)', exact: true }).click();
-    await page.getByRole('button', { name: /settings/i }).first().click();
+    await openSettings(page, 'Preferences');
     await page.getByRole('slider', { name: 'Minimum match' }).fill('0.35');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     let sent: Record<string, unknown> = {};
@@ -293,26 +298,26 @@ test('a readable name, a reachable delete question, a printable answer and one t
       if (route.request().method() === 'POST') sent = route.request().postDataJSON();
       return route.fulfill({ json: { query: '', schema_type: 'general_metrics', extracted_data: { summary: 'Scripted' }, citations: [] }, headers: cors });
     });
-    await page.getByRole('button', { name: 'Expand Document Sidebar (Cmd+B)', exact: true }).click();
-    await page.getByRole('button', { name: 'Inspect Document & Chunks', exact: true }).first().click();
+    await openDocuments(page);
+    await documentAction(page, name, 'View source text');
+    const source = page.getByRole('complementary', { name: 'Source inspector' });
+    await source.getByText('Advanced', { exact: true }).click();
     await page.getByRole('tab', { name: 'JSON', exact: true }).click();
     await page.getByRole('button', { name: 'Extract JSON', exact: true }).click();
     await expect(page.getByText('"summary": "Scripted"')).toBeVisible();
     expect(sent).toMatchObject({ document_ids: [document.id], score_threshold: 0.35 });
-    await page.getByRole('button', { name: 'Close source inspector', exact: true }).click();
+    await page.getByRole('button', { name: 'Close source', exact: true }).click();
 
-    await page.getByTitle('Include in RAG query').first().click();
-    await page.getByRole('button', { name: 'Collapse Sidebar (Cmd+B)', exact: true }).click();
-    const settings = page.getByRole('button', { name: /settings/i }).first();
-    await settings.click();
+    await page.getByRole('checkbox', { name, exact: true }).check();
+    await openSettings(page, 'Preferences');
     await page.getByRole('slider', { name: 'Minimum match' }).fill('0');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await page.getByRole('textbox').fill('How long are Lyra production backups retained?');
     await page.keyboard.press('Enter');
-    await expect(page.getByText(`${name}, page 1:`)).toBeVisible();
-    await page.getByRole('button', { name: 'Export conversation', exact: true }).click();
+    await expect(page.getByRole('button', { name: `S1 ${name} page 1`, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     const opened = page.waitForEvent('popup');
-    await page.getByRole('button', { name: 'Print / Save as PDF', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Print or save as PDF', exact: true }).click();
     const report = await opened;
     await expect(report.locator('strong', { hasText: 'Demo mode' })).toBeVisible();
     await expect(report.locator('pre')).toHaveText('Lyra production backups are retained for 30 days.');
@@ -363,11 +368,13 @@ test('Settings and the command palette are named dialogs that keep and return ke
   await page.goto('/');
   await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
   await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
-  const opener = page.getByRole('button', { name: 'Settings', exact: true });
+  const opener = openerFor(page, 'Settings');
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
   const topK = dialog.getByRole('slider', { name: 'Passages per question' });
   const section = dialog.getByRole('button', { name: 'Preferences', exact: true });
   const phone = info.project.name === 'phone';
+  // Below 1024px, Settings is an entry of the menu.
+  const open = async () => { await page.keyboard.press('Enter'); if (narrow(page)) for (const key of ['End', 'Enter']) await page.keyboard.press(key); };
   const openPreferences = async () => { if (phone) await section.press('Enter'); };
   const close = dialog.getByRole('button', { name: 'Close settings', exact: true });
   const staysInside = async (key: string) => {
@@ -377,7 +384,7 @@ test('Settings and the command palette are named dialogs that keep and return ke
     }
   };
   await opener.focus();
-  await page.keyboard.press('Enter');
+  await open();
   await expect(section).toBeFocused();
   await openPreferences();
   if (phone) await expect(dialog.getByRole('button', { name: 'Settings', exact: true })).toBeFocused();
@@ -389,7 +396,7 @@ test('Settings and the command palette are named dialogs that keep and return ke
   await expect(opener).toBeFocused();
 
   // Closing without applying keeps the previous value.
-  await page.keyboard.press('Enter');
+  await open();
   await openPreferences();
   await expect(topK).toHaveValue('4');
   await close.press('Enter');
@@ -399,12 +406,91 @@ test('Settings and the command palette are named dialogs that keep and return ke
   // Opened from the command palette, Settings still returns focus to where the person was.
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Command palette', exact: true });
-  await expect(palette.getByRole('textbox')).toBeFocused();
-  await palette.getByRole('textbox').fill('settings');
+  await expect(palette.getByRole('combobox')).toBeFocused();
+  await palette.getByRole('combobox').fill('settings');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
   await expect(section).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
+});
+
+test('light is the default, a chosen theme is kept, and the keyboard opens and closes the documents', async ({ page }) => {
+  // A dark operating system does not change the default; only the person does.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const enter = async () => {
+    await page.goto('/');
+    await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+    await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  };
+  const root = page.locator('html');
+  await enter();
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await openSettings(page, 'Preferences');
+  await page.getByRole('group', { name: 'Appearance' }).getByRole('radio', { name: 'Dark' }).check();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await enter();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  // The access token is never stored beside the theme.
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).toBe('{"document-chat-theme":"dark"}');
+
+  const add = page.getByRole('button', { name: 'Add PDFs', exact: true });
+  await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible();
+  const before = await add.isVisible();
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(add).toBeVisible({ visible: !before });
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(add).toBeVisible({ visible: before });
+});
+
+test('uploading, a long name, a long question and a failed answer all stay readable', async ({ page }) => {
+  // Every reply is scripted, so this uses none of the suite's shared upload allowance.
+  const cors = { 'Access-Control-Allow-Origin': 'http://localhost:3002', 'Access-Control-Allow-Headers': 'authorization,content-type,idempotency-key', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' };
+  const name = 'Information security and business continuity policy for all European subsidiaries (final) v3.2.pdf';
+  const document = { id: '00000000-0000-4000-8000-000000000001', filename: name, original_filename: name, file_size_bytes: 1000, page_count: 2, chunk_count: 2, created_at: new Date().toISOString(), status: 'ready', searchable: true, can_retry: false };
+  let finish = () => {};
+  const waiting = new Promise<void>(resolve => { finish = resolve; });
+  await page.route('**/api/v1/documents', route => route.fulfill({ json: { total: 0, documents: [] }, headers: cors }));
+  await page.route('**/api/v1/documents/upload', async route => {
+    if (route.request().method() === 'POST') await waiting;
+    await route.fulfill({ status: 201, json: { message: 'Added', document }, headers: cors });
+  });
+  await page.goto('/');
+  await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+  await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Getting started' }).getByRole('heading')).toHaveText('Add your first document');
+  await openDocuments(page);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add PDFs', exact: true }).click();
+  await (await chooser).setFiles({ name, mimeType: 'application/pdf', buffer: syntheticPdf() });
+  await expect(page.getByRole('list', { name: 'Being added' })).toContainText('Uploading and indexing…');
+  finish();
+
+  // The full name is the checkbox's name, and its last words are on screen.
+  const box = page.getByRole('checkbox', { name, exact: true });
+  await expect(box).toBeChecked();
+  const end = page.getByRole('list', { name: 'Documents' }).getByText('v3.2.pdf').last();
+  await expect(end).toBeInViewport({ ratio: 1 });
+  expect(await end.evaluate(element => element.scrollWidth <= element.parentElement!.clientWidth)).toBe(true);
+  await closeDocuments(page);
+
+  await page.route('**/api/v1/chat/stream', route => route.fulfill({ status: 503, json: { detail: 'Synthetic outage.' }, headers: cors }));
+  const field = page.getByRole('textbox', { name: 'Your question' });
+  await field.fill(Array.from({ length: 30 }, (_, line) => `Line ${line} of a long question`).join('\n'));
+  const talk = page.getByRole('region', { name: 'Conversation' });
+  const heights = await Promise.all([talk, field].map(item => item.evaluate(element => element.getBoundingClientRect().height)));
+  expect(heights[1]).toBeLessThan(heights[0]);
+  await field.fill('What changed?');
+  await field.press('Enter');
+  const failure = page.getByRole('alert').filter({ hasText: 'Synthetic outage.' });
+  await expect(failure).toBeVisible();
+  // The composer sits below the conversation and never on top of it.
+  const [bottom, top] = await Promise.all([talk.evaluate(element => element.getBoundingClientRect().bottom), page.locator('.compose').evaluate(element => element.getBoundingClientRect().top)]);
+  expect(bottom).toBeLessThanOrEqual(top);
+  await page.unroute('**/api/v1/chat/stream');
+  await page.route('**/api/v1/chat/stream', route => route.fulfill({ status: 200, contentType: 'text/event-stream', headers: cors, body: 'data: {"token":"Answered this time"}\n\ndata: [DONE]\n\n' }));
+  await failure.getByRole('button', { name: 'Ask again' }).click();
+  await expect(page.getByText('Answered this time', { exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', await page.locator('html').evaluate(element => element.clientWidth));
 });

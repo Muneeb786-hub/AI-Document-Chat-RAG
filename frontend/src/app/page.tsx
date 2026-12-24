@@ -1,25 +1,29 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { Header } from '@/components/layout/Header';
-import { Sidebar } from '@/components/layout/Sidebar';
+import { ChevronLeft, PanelLeft } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatContainer } from '@/components/chat/ChatContainer';
-import { DocumentViewer } from '@/components/documents/DocumentViewer';
-import { CommandPalette } from '@/components/common/CommandPalette';
-import { SettingsDialog } from '@/components/settings/SettingsDialog';
-import { WorkspaceGate } from '@/components/layout/WorkspaceGate';
-import { useDocuments } from '@/hooks/useDocuments';
-import { useChatStream } from '@/hooks/useChatStream';
-import { Citation, RAGSettings, DEFAULT_RAG_SETTINGS } from '@/types/chat';
-import { exportChatAsMarkdown, exportChatAsJSON } from '@/lib/export';
-import { MAX_COMPARED_DOCUMENTS } from '@/lib/selection';
-import { ComparisonPanel } from '@/components/documents/ComparisonPanel';
 import { ConversationsDialog } from '@/components/chat/ConversationsDialog';
-import type { Role } from '@/lib/api';
-import type { Access } from '@/lib/access';
-import { NARROW, useMedia } from '@/lib/media';
+import { CommandPalette, type Command } from '@/components/common/CommandPalette';
+import { Menu } from '@/components/common/Menu';
 import { ModalFrame } from '@/components/common/ModalFrame';
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ComparisonPanel } from '@/components/documents/ComparisonPanel';
+import { DocumentsPanel } from '@/components/documents/DocumentsPanel';
+import { DocumentViewer } from '@/components/documents/DocumentViewer';
+import { WorkspaceGate } from '@/components/layout/WorkspaceGate';
+import { WorkspacePicker } from '@/components/layout/WorkspacePicker';
+import { SettingsDialog } from '@/components/settings/SettingsDialog';
+import { useChatStream } from '@/hooks/useChatStream';
+import { useDocuments } from '@/hooks/useDocuments';
+import { useServerReachable } from '@/hooks/useServerReachable';
+import type { Access } from '@/lib/access';
+import type { Role } from '@/lib/api';
+import { exportChatAsJSON, exportChatAsMarkdown, exportChatAsPDF } from '@/lib/export';
+import { NARROW, useMedia } from '@/lib/media';
+import { MAX_COMPARED_DOCUMENTS } from '@/lib/selection';
+import { checkFiles } from '@/lib/uploads';
+import { Citation, DEFAULT_RAG_SETTINGS, RAGSettings } from '@/types/chat';
+import type { DocumentItem } from '@/types/document';
 
 export default function Home() {
   return <WorkspaceGate>{(session, access) => <Workspace demoMode={session.mode === 'demo'} role={session.role} access={access} />}</WorkspaceGate>;
@@ -29,212 +33,138 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
   // Token modes have no roles. The server enforces roles; this only hides actions that would be refused.
   const canWrite = role !== 'reader';
   const signedIn = role !== undefined;
-  const {
-    documents,
-    listState,
-    error,
-    selectedDocIds,
-    selectionNotice,
-    activePreviewDoc,
-    uploadingFiles,
-    setActivePreviewDoc,
-    toggleDocumentSelection,
-    selectAllDocuments,
-    clearDocumentSelection,
-    handleUpload,
-    handleLoadSample,
-    handleDelete,
-    handleRetry,
-  } = useDocuments();
+  const library = useDocuments();
+  const { documents, selectedDocIds, selectionNotice, activePreviewDoc, setActivePreviewDoc, uploadingFiles, handleUpload } = library;
+  const [settings, setSettings] = useState<RAGSettings>(DEFAULT_RAG_SETTINGS);
+  const chat = useChatStream(selectedDocIds, settings, signedIn);
+  const { messages, activeCitation, setActiveCitation } = chat;
+  const reachable = useServerReachable();
 
   const narrow = useMedia(NARROW);
-  const [comparisonIds,setComparisonIds] = useState<string[] | null>(null);
-  const [ragSettings, setRagSettings] = useState<RAGSettings>(DEFAULT_RAG_SETTINGS);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const inspectorTrigger = useRef<HTMLElement | null>(null);
-  const rememberInspectorTrigger = () => {
-    inspectorTrigger.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
-  };
-  const closeInspector = () => {
-    setIsInspectorOpen(false);
-    requestAnimationFrame(() => {
-      if (inspectorTrigger.current?.isConnected) inspectorTrigger.current.focus({ preventScroll: true });
-    });
-  };
-  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
-  const [isConversationsOpen, setIsConversationsOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  // Between these widths there is room for two columns, so an open source takes the place of the documents.
+  const twoColumns = useMedia('(max-width:1279px)');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [dialog, setDialog] = useState<'conversations' | 'settings' | 'palette' | null>(null);
+  const [comparisonIds, setComparisonIds] = useState<string[] | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const sidebarShown = !narrow && sidebarOpen && !(twoColumns && sourceOpen);
 
-  const {
-    messages,
-    isStreaming,
-    activeCitation,
-    setActiveCitation,
-    sendMessage,
-    stopStreaming,
-    clearChat,
-    openConversation,
-    isOpen,
-  } = useChatStream(selectedDocIds, ragSettings, signedIn);
+  const sourceTrigger = useRef<HTMLElement | null>(null);
+  const openSource = (document: DocumentItem | null, citation: Citation | null) => {
+    sourceTrigger.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
+    setActivePreviewDoc(document); setActiveCitation(citation); setDocumentsOpen(false); setSourceOpen(true);
+  };
+  const closeSource = () => {
+    setSourceOpen(false); setActiveCitation(null);
+    requestAnimationFrame(() => { if (sourceTrigger.current?.isConnected) sourceTrigger.current.focus({ preventScroll: true }); });
+  };
+  const toggleDocuments = useCallback(() => {
+    if (narrow) setDocumentsOpen(open => !open);
+    else if (twoColumns && sourceOpen) { setSourceOpen(false); setActiveCitation(null); setSidebarOpen(true); }
+    else setSidebarOpen(open => !open);
+  }, [narrow, twoColumns, sourceOpen, setActiveCitation]);
 
-  // Global Keyboard Shortcuts (Cmd+K / Ctrl+K and Cmd+B / Ctrl+B)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) {
-        if (e.key.toLowerCase() === 'k') {
-          e.preventDefault();
-          setIsCommandPaletteOpen((prev) => !prev);
-        } else if (e.key.toLowerCase() === 'b') {
-          e.preventDefault();
-          setIsSidebarOpen((prev) => !prev);
-        }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.metaKey && !event.ctrlKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'k') { event.preventDefault(); setDialog(open => open === 'palette' ? null : 'palette'); }
+      else if (key === 'b') {
+        event.preventDefault();
+        // Another dialog in front keeps the page behind it as it is.
+        if (!document.querySelector('dialog[open]:not(.documents)')) toggleDocuments();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleDocuments]);
 
-  // When a citation badge in chat is clicked, set the active citation and open the inspector
-  const handleCitationClick = (citation: Citation) => {
-    rememberInspectorTrigger();
-    setActiveCitation(citation);
-    setIsInspectorOpen(true);
-    const targetDoc = documents.find((d) => d.id === citation.doc_id);
-    if (targetDoc) {
-      setActivePreviewDoc(targetDoc);
-    }
+  const addFiles = (files: File[]) => {
+    const { accepted, refused: messages } = checkFiles(files);
+    setRefused(messages.join('\n') || null);
+    if (accepted.length) void handleUpload(accepted);
   };
+  const newConversation = () => { chat.clearChat(); setSourceOpen(false); };
+  const canCompare = selectedDocIds.length >= 2 && selectedDocIds.length <= MAX_COMPARED_DOCUMENTS;
+  const compare = () => { if (canCompare) setComparisonIds([...selectedDocIds]); };
+  const onLoadSample = demoMode && canWrite ? library.handleLoadSample : undefined;
 
-  // Cross-document comparative query trigger
-  const handleCompareSelected = () => {
-    if (selectedDocIds.length < 2 || selectedDocIds.length > MAX_COMPARED_DOCUMENTS) return;
-    setComparisonIds([...selectedDocIds]);
-  };
+  const hasMessages = messages.length > 1;
+  const exports = [
+    { label: 'Export as Markdown', onSelect: () => exportChatAsMarkdown(messages, documents) },
+    { label: 'Export as JSON', onSelect: () => exportChatAsJSON(messages, documents) },
+    { label: 'Print or save as PDF', onSelect: () => void exportChatAsPDF(messages, documents) },
+  ];
+  const commands: Command[] = [
+    { label: 'New conversation', words: 'clear', run: newConversation },
+    ...(signedIn ? [{ label: 'Conversations', words: 'saved history', run: () => setDialog('conversations') }] : []),
+    ...(canCompare ? [{ label: `Compare ${selectedDocIds.length} documents`, run: compare }] : []),
+    ...(hasMessages ? exports.map(({ label, onSelect }) => ({ label, words: 'export report', run: onSelect })) : []),
+    ...(onLoadSample ? [{ label: 'Load the sample paper', words: 'demo', run: () => void onLoadSample() }] : []),
+    { label: 'Settings', words: 'preferences search theme account members usage', run: () => setDialog('settings') },
+  ];
+
+  const problem = [refused, library.error].filter(Boolean).join('\n') || null;
+  const place = <WorkspacePicker access={access} />;
+  const panel = <DocumentsPanel library={library} place={place} canWrite={canWrite} problem={problem} onFiles={addFiles} onLoadSample={onLoadSample} onView={document => openSource(document, null)} onCompare={compare} />;
+  const viewer = <DocumentViewer
+    key={`${activePreviewDoc?.id}:${activePreviewDoc?.status}:${activePreviewDoc?.chunk_count}:${activePreviewDoc?.index_id}:${activeCitation?.id}`}
+    document={activePreviewDoc} activeCitation={activeCitation} scoreThreshold={settings.scoreThreshold} demoMode={demoMode} screen={narrow} onClose={closeSource} />;
+  const toggle = <button type="button" onClick={toggleDocuments} aria-expanded={sidebarShown} aria-label="Documents sidebar" title="Documents sidebar (⌘B or Ctrl+B)" className="btn sq"><PanelLeft aria-hidden className="icon" /></button>;
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-[#090d16]">
-      {/* Top Navigation Bar */}
-      <Header
-        documentCount={documents.length}
-        selectedCount={selectedDocIds.length}
-        messages={messages}
-        documents={documents}
-        onClearChat={clearChat}
-        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        signedIn={signedIn}
-        onOpenConversations={signedIn ? () => setIsConversationsOpen(true) : undefined}
-      />
+    <div className="app">
+      {sidebarShown && <aside aria-label="Documents" className="side"><div className="bar"><h1>AI Document Chat</h1><span className="gap" />{toggle}</div>{panel}</aside>}
+      <main className="main">
+        <header className="bar">
+          {!sidebarShown && <h1 className="sr">AI Document Chat</h1>}
+          {narrow ? <>
+            <button type="button" onClick={() => setDocumentsOpen(true)} className="btn">Documents{' '}{uploadingFiles.length > 0 ? <span className="muted">Adding {uploadingFiles.length}…</span> : selectedDocIds.length > 0 && <span className="muted">{selectedDocIds.length} selected</span>}</button>
+            <span className="gap" />
+            <button type="button" onClick={newConversation} aria-label="New conversation" className="btn">New</button>
+            <Menu header={access.kind === 'accounts' ? <strong>{access.workspace.name}</strong> : access.corpus} items={[
+              ...(signedIn ? [{ label: 'Conversations', onSelect: () => setDialog('conversations') }] : []),
+              ...(hasMessages ? exports : []),
+              { label: 'Settings', onSelect: () => setDialog('settings') },
+            ]}>Menu</Menu>
+          </> : <>
+            {!sidebarShown && <>{toggle}{place}</>}
+            <button type="button" onClick={newConversation} className="btn">New conversation</button>
+            <span className="gap" />
+            {signedIn && <button type="button" onClick={() => setDialog('conversations')} className="btn">Conversations</button>}
+            <Menu disabled={!hasMessages} title={hasMessages ? undefined : 'Nothing to export yet'} items={exports}>Export</Menu>
+            <button type="button" onClick={() => setDialog('settings')} className="btn">Settings</button>
+          </>}
+        </header>
+        {!reachable && <p role="status" className="strip warn">The server cannot be reached. Trying again every few seconds.</p>}
+        {access.kind === 'accounts' && access.error && <p role="alert" className="strip bad">{access.error}</p>}
+        {/* The documents list shows these beside the documents instead, when it is open. */}
+        {problem && !sidebarShown && !(narrow && documentsOpen) && <p role="alert" className="strip bad">{problem}</p>}
+        {selectionNotice && !sidebarShown && !(narrow && documentsOpen) && <p role="status" className="strip warn">{selectionNotice}</p>}
+        <ChatContainer
+          messages={messages} isStreaming={chat.isStreaming} activeCitation={sourceOpen ? activeCitation : null}
+          selectedDocCount={selectedDocIds.length} documentCount={documents.length} listState={library.listState}
+          demoMode={demoMode} canWrite={canWrite} narrow={narrow}
+          onOpenDocuments={() => setDocumentsOpen(true)} onFiles={addFiles} onSelectAll={library.selectAllDocuments}
+          onSendMessage={question => void chat.sendMessage(question)} onAskExactly={question => void chat.sendMessage(question, true)} onStopStreaming={chat.stopStreaming}
+          onCitationClick={citation => openSource(documents.find(document => document.id === citation.doc_id) ?? null, citation)} />
+      </main>
+      {!narrow && sourceOpen && <aside aria-label="Source inspector" className="inspect" onKeyDown={event => { if (event.key === 'Escape') closeSource(); }}>{viewer}</aside>}
+      {narrow && sourceOpen && <ModalFrame label="Source inspector" onClose={closeSource} initialFocus="[data-back]" className="sheet">{viewer}</ModalFrame>}
+      {narrow && documentsOpen && <ModalFrame label="Documents" onClose={() => setDocumentsOpen(false)} initialFocus="[data-back]" className="sheet documents">
+        <div className="bar"><button type="button" data-back onClick={() => setDocumentsOpen(false)} className="btn"><ChevronLeft aria-hidden className="icon" />Conversation</button><h2>Documents</h2></div>
+        {panel}
+      </ModalFrame>}
 
-      {error && <div role="alert" className="px-4 py-3 bg-red-950 text-red-200 text-sm whitespace-pre-line">{error}</div>}
-      {/* The open sidebar shows this notice beside the list instead. */}
-      {selectionNotice && !isSidebarOpen && <div role="status" className="px-4 py-3 bg-amber-950 text-amber-200 text-sm">{selectionNotice}</div>}
-      {/* Main 3-Pane Split Workspace */}
-      <div className="flex-1 flex overflow-hidden relative">
-        {/* Left Sidebar: Document Management with Collapse Support */}
-        <Sidebar
-          isOpen={isSidebarOpen}
-          onToggleOpen={() => setIsSidebarOpen((prev) => !prev)}
-          documents={documents}
-          listState={listState}
-          selectedDocIds={selectedDocIds}
-          selectionNotice={selectionNotice}
-          activePreviewDoc={activePreviewDoc}
-          uploadingFiles={uploadingFiles}
-          onUpload={handleUpload}
-          onLoadSample={demoMode && canWrite ? handleLoadSample : undefined}
-          onToggleSelect={toggleDocumentSelection}
-          onSelectAll={selectAllDocuments}
-          onClearAll={clearDocumentSelection}
-          onSelectPreview={(doc) => {
-            rememberInspectorTrigger();
-            setActivePreviewDoc(doc);
-            setActiveCitation(null);
-            setIsInspectorOpen(true);
-          }}
-          onDelete={handleDelete}
-          onRetry={handleRetry}
-          onCompareSelected={handleCompareSelected}
-          canWrite={canWrite}
-        />
-
-        {/* Center Main: Interactive Chat Feed */}
-        <main className="flex-1 flex flex-col min-w-0 h-full relative">
-          <ChatContainer
-            messages={messages}
-            isStreaming={isStreaming}
-            activeCitation={activeCitation}
-            selectedDocCount={selectedDocIds.length}
-            documentCount={documents.length}
-            listState={listState}
-            demoMode={demoMode}
-            canWrite={canWrite}
-            onOpenDocuments={() => setIsSidebarOpen(true)}
-            onSelectAll={selectAllDocuments}
-            onSendMessage={sendMessage}
-            onAskExactly={question => void sendMessage(question, true)}
-            onStopStreaming={stopStreaming}
-            onCitationClick={handleCitationClick}
-          />
-
-          {/* Toggle Inspector Floating Button */}
-          <button
-            onClick={() => setIsInspectorOpen((prev) => !prev)}
-            className="absolute top-4 right-4 z-20 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-sm"
-            title={isInspectorOpen ? 'Collapse Document Inspector' : 'Expand Document Inspector'}
-          >
-            {isInspectorOpen ? (
-              <PanelRightClose className="w-4 h-4" />
-            ) : (
-              <PanelRightOpen className="w-4 h-4 text-cyan-400" />
-            )}
-          </button>
-        </main>
-
-        {/* Right Drawer: Document & Grounding Inspector */}
-        {isInspectorOpen && (
-          narrow ? <ModalFrame label="Source inspector" onClose={closeInspector} initialFocus="[role=tab][aria-selected=true]" className="sheet fixed inset-y-0 left-auto right-0 m-0 p-0 w-[min(100vw,24rem)] h-dvh max-h-dvh max-w-full rounded-none">
-            <DocumentViewer key={`${activePreviewDoc?.id}:${activeCitation?.id}`} demoMode={demoMode} document={activePreviewDoc} activeCitation={activeCitation} scoreThreshold={ragSettings.scoreThreshold} onClose={closeInspector} />
-          </ModalFrame> : <aside aria-label="Source inspector" className="w-96 shrink-0 h-full">
-            <DocumentViewer
-              key={`${activePreviewDoc?.id || "empty"}:${activePreviewDoc?.status || "empty"}:${activePreviewDoc?.chunk_count || 0}:${activeCitation?.id || "no-reference"}:${activePreviewDoc?.index_id || "legacy-index"}`}
-              demoMode={demoMode}
-              document={activePreviewDoc}
-              activeCitation={activeCitation}
-              scoreThreshold={ragSettings.scoreThreshold}
-              onClose={closeInspector}
-            />
-          </aside>
-        )}
-      </div>
-
-      {isConversationsOpen && <ConversationsDialog
-        onOpen={conversation => { openConversation(conversation); setIsConversationsOpen(false); }}
-        onDeleted={id => { if (isOpen(id)) clearChat(); }}
-        onClose={() => setIsConversationsOpen(false)}
-      />}
-
-      {comparisonIds && <ComparisonPanel key={comparisonIds.join(',')} documents={comparisonIds.map(id=>documents.find(document=>document.id===id)).filter((document):document is NonNullable<typeof document>=>Boolean(document))} scoreThreshold={ragSettings.scoreThreshold} onClose={()=>setComparisonIds(null)} />}
-
-      {/* Interactive Command Palette (Cmd+K) */}
-      {isCommandPaletteOpen && <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        documents={documents}
-        onSelectDocument={(doc) => {
-          setActivePreviewDoc(doc);
-          setIsInspectorOpen(true);
-        }}
-        onLoadSample={demoMode && canWrite ? handleLoadSample : undefined}
-        onCompareSelected={handleCompareSelected}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onClearChat={clearChat}
-        onExportMarkdown={() => exportChatAsMarkdown(messages, documents)}
-        onExportJson={() => exportChatAsJSON(messages, documents)}
-      />}
-
-      {isSettingsOpen && <SettingsDialog access={access} settings={ragSettings} onApply={setRagSettings} onClose={() => setIsSettingsOpen(false)} />}
+      {dialog === 'conversations' && <ConversationsDialog
+        onOpen={conversation => { chat.openConversation(conversation); setSourceOpen(false); setDialog(null); }}
+        onDeleted={id => { if (chat.isOpen(id)) newConversation(); }}
+        onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog access={access} settings={settings} onApply={setSettings} onClose={() => setDialog(null)} />}
+      {dialog === 'palette' && <CommandPalette commands={commands} documents={documents} onSelectDocument={document => openSource(document, null)} onClose={() => setDialog(null)} />}
+      {comparisonIds && <ComparisonPanel key={comparisonIds.join(',')} documents={comparisonIds.map(id => documents.find(document => document.id === id)).filter(document => document !== undefined)} scoreThreshold={settings.scoreThreshold} onClose={() => setComparisonIds(null)} />}
     </div>
   );
 }

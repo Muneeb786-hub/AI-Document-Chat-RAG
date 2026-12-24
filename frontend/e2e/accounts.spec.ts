@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { button, closeDocuments, closeSettings, fitsWidth, narrow, openAction, openDocuments, openSettings, opener } from './helpers';
 
 // Needs a disposable accounts-mode server whose first admin was just created.
 const linksFile = process.env.ACCOUNTS_LINKS_FILE;
@@ -9,7 +10,6 @@ const replacement = 'different synthetic harbour 77';
 const admin = 'admin@example.test';
 test.describe.configure({ mode: 'serial' });
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function choosePassword(page: Page, value: string, submit: string) {
   await page.getByLabel('New password', { exact: true }).fill(value);
   await page.getByLabel('Repeat new password', { exact: true }).fill(value);
@@ -21,12 +21,6 @@ async function signIn(page: Page, email: string, value = password) {
   await page.getByLabel('Password', { exact: true }).fill(value);
   await button(page, 'Sign in').click();
 }
-/** On a phone, Settings lists its sections first. */
-async function openSettings(page: Page, section: string) {
-  await button(page, 'Settings').click();
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: section, exact: true }).click();
-}
-const closeSettings = (page: Page) => button(page, 'Close settings').click();
 async function invite(page: Page, email: string, role: string) {
   await openSettings(page, 'Members');
   const dialog = page.getByRole('dialog', { name: 'Settings' });
@@ -37,7 +31,6 @@ async function invite(page: Page, email: string, role: string) {
   await closeSettings(page);
   return link;
 }
-const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test('activate the first admin, sign in, and stay signed in after a reload', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'The activation link works once');
@@ -55,16 +48,19 @@ test('activate the first admin, sign in, and stay signed in after a reload', asy
   await expect(page.getByRole('alert').filter({ hasText: 'incorrect' })).toBeVisible();
   await page.getByLabel('Password', { exact: true }).fill(password);
   await button(page, 'Sign in').click();
-  await expect(button(page, 'Settings')).toBeVisible();
+  await expect(opener(page, 'Settings')).toBeVisible();
   await page.reload();
-  await expect(button(page, 'Settings')).toBeVisible();
+  await expect(opener(page, 'Settings')).toBeVisible();
   expect(await page.evaluate(() => document.cookie + JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('session=');
 });
 
 test('invite a reader, who can ask but not change documents, then remove them', async ({ page, browser }, info) => {
   const email = `reader-${info.project.name}@example.test`;
   await signIn(page, admin);
-  await button(page, 'Load Sample Document').click();
+  await openDocuments(page);
+  await button(page, 'Load the sample paper').click();
+  await expect(page.getByRole('checkbox', { name: 'demo_transformer_excerpt.pdf' }).first()).toBeVisible();
+  await closeDocuments(page);
   const link = await invite(page, email, 'reader');
   expect(await fitsWidth(page)).toBe(true);
 
@@ -74,24 +70,27 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await expect(reader.getByRole('heading', { name: /^Join / })).toBeVisible();
   await reader.getByLabel('Your name').fill('Synthetic Reader');
   await choosePassword(reader, password, 'Create account and join');
-  await button(reader, 'Settings').click();
+  await openAction(reader, 'Settings');
   const sections = reader.getByRole('navigation', { name: 'Settings' });
   await expect(sections.getByRole('button', { name: 'Usage & Plans', exact: true })).toBeVisible();
   await expect(sections.getByRole('button', { name: 'Members', exact: true })).toHaveCount(0);
   await closeSettings(reader);
   expect(await fitsWidth(reader)).toBe(true);
-  await button(reader, 'Expand Document Sidebar (Cmd+B)').click();
+  await openDocuments(reader);
   await expect(reader.getByText('demo_transformer_excerpt.pdf', { exact: true }).first()).toBeVisible();
-  for (const name of ['Upload PDF', 'Delete Document', 'Rebuild Index']) await expect(button(reader, name)).toHaveCount(0);
-  await reader.getByTitle('Include in RAG query').first().click();
-  await button(reader, 'Collapse Sidebar (Cmd+B)').click();
+  for (const name of ['Add PDFs', 'Load the sample paper']) await expect(button(reader, name)).toHaveCount(0);
+  await button(reader, 'Actions for demo_transformer_excerpt.pdf').first().click();
+  await expect(reader.getByRole('menuitem')).toHaveText(['View source text']);
+  await reader.keyboard.press('Escape');
+  await reader.getByRole('checkbox').first().check();
+  await closeDocuments(reader);
   await reader.getByRole('textbox').fill('What does multi-head attention project?');
   await reader.getByRole('textbox').press('Enter');
   await expect(reader.getByRole('button', { name: /^S1 demo_transformer_excerpt/ })).toBeVisible();
 
   // The answer survives a reload, for this person only.
   await reader.reload();
-  await button(reader, 'Conversations').click();
+  await openAction(reader, 'Conversations');
   const saved = reader.getByRole('dialog', { name: 'Conversations' });
   await saved.getByRole('button', { name: 'Actions for What does multi-head attention project?' }).click();
   await reader.getByRole('menuitem', { name: 'Rename' }).click();
@@ -102,7 +101,7 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await button(reader, 'Attention notes').click();
   await reader.getByRole('button', { name: /^S1 demo_transformer_excerpt/ }).click();
   await expect(reader.locator('mark').first()).toBeVisible();
-  await reader.getByRole('button', { name: 'Close source inspector' }).click();
+  await button(reader, narrow(reader) ? 'Conversation' : 'Close source').click();
 
   // Rewriting needs a live provider, so the server's reply is scripted here. Its own tests cover the rest.
   const asked: Record<string, unknown>[] = [];
@@ -111,9 +110,9 @@ test('invite a reader, who can ask but not change documents, then remove them', 
     const events = asked.length === 1 ? [{ searched_for: 'What does attention project?' }, { token: 'First' }] : [{ follow_up_failed: true }, { token: 'Second' }];
     return route.fulfill({ contentType: 'text/event-stream', body: [...events.map(event => JSON.stringify(event)), '[DONE]'].map(data => `data: ${data}\n\n`).join('') });
   });
-  await button(reader, 'Expand Document Sidebar (Cmd+B)').click();
-  await reader.getByTitle('Include in RAG query').first().click();
-  await button(reader, 'Collapse Sidebar (Cmd+B)').click();
+  await openDocuments(reader);
+  await reader.getByRole('checkbox').first().check();
+  await closeDocuments(reader);
   await reader.getByRole('textbox').fill('And that?');
   await reader.getByRole('textbox').press('Enter');
   await expect(reader.getByText('What does attention project?')).toBeVisible();
@@ -123,10 +122,10 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   expect(asked[0].conversation_id).toBe(asked[1].conversation_id);
   await reader.unroute('**/chat/stream');
 
-  await button(page, 'Conversations').click();
+  await openAction(page, 'Conversations');
   await expect(page.getByText('No saved conversations yet')).toBeVisible();
   await button(page, 'Close conversations').click();
-  await button(reader, 'Conversations').click();
+  await openAction(reader, 'Conversations');
   await button(reader, 'Actions for Attention notes').click();
   await reader.getByRole('menuitem', { name: 'Delete' }).click();
   await button(reader, 'Yes, delete').click();
@@ -206,7 +205,7 @@ test('the last admin is protected, and changing a password ends other sessions',
   const context = await browser.newContext({ baseURL: 'http://localhost:3002' });
   const elsewhere = await context.newPage();
   await signIn(elsewhere, admin);
-  await expect(button(elsewhere, 'Settings')).toBeVisible();
+  await expect(opener(elsewhere, 'Settings')).toBeVisible();
   await signIn(page, admin);
   await openSettings(page, 'Members');
   const dialog = page.getByRole('dialog', { name: 'Settings' });
@@ -225,7 +224,7 @@ test('the last admin is protected, and changing a password ends other sessions',
     await expect(page.getByRole('status').filter({ hasText: 'Password changed.' })).toBeVisible();
     await closeSettings(page);
   }
-  await button(elsewhere, 'Load Sample Document').click();
+  await button(elsewhere, 'Load the sample paper').click();
   await expect(elsewhere.getByRole('status').filter({ hasText: 'Your session ended' })).toBeVisible();
   await context.close();
 });

@@ -70,16 +70,18 @@ test('deleting or losing a selected document clears an outdated notice', () => {
 
 function renderList(selectedCount, total = 25) {
   const icon = () => null;
-  const { DocumentList } = load('../src/components/documents/DocumentList.tsx', {
+  const { DocumentsPanel } = load('../src/components/documents/DocumentsPanel.tsx', {
     react: { useState: value => [value, () => {}], useRef: value => ({ current: value }), useEffect() {} }, 'react/jsx-runtime': jsxRuntime,
-    'lucide-react': new Proxy({}, { get: () => icon }), '@/lib/selection': selection, '@/components/common/ModalFrame': { ModalFrame: () => null },
+    'lucide-react': new Proxy({}, { get: () => icon }), '@/lib/selection': selection, '@/components/common/ModalFrame': { ModalFrame: () => null, DialogHead: () => null },
+    '@/components/common/Menu': { Menu: () => null }, '@/components/common/FileName': { FileName: ({ children }) => children },
+    '@/components/accounts/forms': { ErrorText: () => null }, './AddPdfs': { AddPdfs: () => null },
     '@/lib/utils': { formatBytes: String, formatTimeAgo: String },
   });
   const documents = docs(total);
-  return renderToStaticMarkup(DocumentList({ documents, selectedDocIds: documents.slice(0, selectedCount).map(doc => doc.id),
-    selectionNotice: null, activePreviewDoc: null, onCompareSelected() {} }));
+  return renderToStaticMarkup(DocumentsPanel({ canWrite: true, library: { documents, uploadingFiles: [], listState: 'ready', selectionNotice: null,
+    selectedDocIds: documents.slice(0, selectedCount).map(doc => doc.id) }, onCompare() {} }));
 }
-const compareButton = html => html.match(/<button(?:(?!<button)[\s\S])*?Compare Selected/)[0];
+const compareButton = html => html.match(/<button(?:(?!<button)[\s\S])*?Compare \d+ documents/)[0];
 
 test('comparison is available through its own limit and explained above it', () => {
   const allowed = renderList(MAX_COMPARE);

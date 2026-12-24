@@ -4,7 +4,6 @@ import { enableAccounts, fetchAccessMode, fetchWorkspaceSession, setWorkspaceTok
 import { AccountGate } from '@/components/accounts/AccountGate';
 import type { Access } from '@/lib/access';
 import { Card, ErrorText, Field } from '@/components/accounts/forms';
-import { ModeBar } from './ModeBar';
 
 /** The server decides between accounts and access tokens. */
 export function WorkspaceGate({ children }: { children: (session: WorkspaceSession, access: Access) => ReactNode }) {
@@ -52,10 +51,5 @@ function TokenGate({ children }: { children: (session: WorkspaceSession, access:
     </Card>
   );
   const corpus = session.access === 'private_corpus' ? 'Private documents' : 'Shared documents';
-  return (
-    <div className="h-screen flex flex-col">
-      <ModeBar mode={session.mode}><span>{corpus}</span></ModeBar>
-      <div className="min-h-0 flex-1">{children(session, { kind: 'token', corpus, leave: disconnect })}</div>
-    </div>
-  );
+  return children(session, { kind: 'token', corpus, leave: disconnect });
 }

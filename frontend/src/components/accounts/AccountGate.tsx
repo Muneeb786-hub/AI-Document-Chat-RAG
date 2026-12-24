@@ -1,9 +1,7 @@
 'use client';
-import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { Fragment, ReactNode, useCallback, useEffect, useState } from 'react';
 import { fetchWorkspaceSession, onSessionEnded, setActiveWorkspace, WorkspaceSession } from '@/lib/api';
 import { Account, chooseWorkspace, fetchAccount, rememberWorkspace, signOut, WorkspaceSummary } from '@/lib/accounts';
-import { ModeBar } from '@/components/layout/ModeBar';
-import { Pick } from '@/components/common/Pick';
 import type { Access } from '@/lib/access';
 import { Card, ErrorText, useAction } from './forms';
 import { SignInForm } from './SignInForm';
@@ -60,17 +58,6 @@ export function AccountGate({ children }: { children: (session: WorkspaceSession
   );
   const switchTo = (id: string) => { rememberWorkspace(id); void run(load); };
   const access: Access = { kind: 'accounts', account, workspace, busy, error, switchTo, reload: load, leave: () => void leave() };
-  return (
-    <div className="flex h-screen flex-col">
-      <ModeBar mode={session.mode}>
-        <Pick aria-label="Workspace" value={workspace.id} disabled={busy} onChange={event => switchTo(event.target.value)}>
-          {account.workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </Pick>
-        <span className="capitalize">{workspace.role}</span>
-      </ModeBar>
-      {error && <p role="alert" className="small bad px-4 py-2">{error}</p>}
-      {/* A different workspace or role starts clean: no documents, answers or sources carry over. */}
-      <div key={`${workspace.id}:${workspace.role}`} className="min-h-0 flex-1">{children(session, access)}</div>
-    </div>
-  );
+  // A different workspace or role starts clean: no documents, answers or sources carry over.
+  return <Fragment key={`${workspace.id}:${workspace.role}`}>{children(session, access)}</Fragment>;
 }
