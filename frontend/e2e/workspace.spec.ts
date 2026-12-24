@@ -357,3 +357,47 @@ test('dictation shows each word once and never overwrites typing', async ({ page
     await expect(page.getByRole('button', { name: 'Voice dictation', exact: true })).toBeVisible();
   } finally { await request.delete(`${api}/documents/${id}`, { headers }); }
 });
+
+test('Settings and the command palette are named dialogs that keep and return keyboard focus', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+  await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  const opener = page.getByRole('button', { name: 'Settings', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const topK = dialog.getByRole('slider', { name: 'Top-K Context Chunks' });
+  const close = dialog.getByRole('button', { name: 'Close settings', exact: true });
+  const staysInside = async (key: string) => {
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press(key);
+      expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
+    }
+  };
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(topK).toBeFocused();
+  await staysInside('Tab');
+  await staysInside('Shift+Tab');
+  await topK.fill('9');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // Closing without applying keeps the previous value.
+  await page.keyboard.press('Enter');
+  await expect(topK).toHaveValue('4');
+  await close.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // Opened from the command palette, Settings still returns focus to where the person was.
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette', exact: true });
+  await expect(palette.getByRole('textbox')).toBeFocused();
+  await palette.getByRole('textbox').fill('temperature');
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(topK).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
