@@ -2,11 +2,12 @@
 
 import React, { useState, useRef } from 'react';
 import { UploadCloud, AlertCircle, Loader2, Sparkles } from 'lucide-react';
+import { checkFiles, type QueuedUpload } from '@/lib/uploads';
 
 interface DocumentUploadProps {
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (files: File[]) => Promise<void>;
   onLoadSample?: () => Promise<void>;
-  uploadingFiles: { filename: string }[];
+  uploadingFiles: QueuedUpload[];
 }
 
 export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: DocumentUploadProps) {
@@ -15,33 +16,24 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
   const [isLoadingSample, setIsLoadingSample] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const validateAndUpload = async (file: File) => {
-    setErrorMessage(null);
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      setErrorMessage('Only PDF documents are supported for ingestion.');
-      return;
-    }
-
-    if (file.size > 25 * 1024 * 1024) {
-      setErrorMessage('File size exceeds the 25MB limit.');
-      return;
-    }
-
+  const validateAndUpload = async (files: File[]) => {
+    const { accepted, refused } = checkFiles(files);
+    setErrorMessage(refused.join('\n') || null);
     // The workspace shows any failure from the server above the documents.
-    await onUpload(file);
+    if (accepted.length > 0) await onUpload(accepted);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      validateAndUpload(e.dataTransfer.files[0]);
+      validateAndUpload(Array.from(e.dataTransfer.files));
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      validateAndUpload(e.target.files[0]);
+      validateAndUpload(Array.from(e.target.files));
       e.target.value = '';
     }
   };
@@ -88,6 +80,7 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           accept=".pdf,application/pdf"
           onChange={handleFileChange}
           className="hidden"
@@ -100,7 +93,7 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
 
           <div>
             <p className="text-xs font-semibold text-slate-200 group-hover:text-indigo-300 transition-colors">
-              Click to upload or drag & drop PDF
+              Click to upload or drag & drop PDFs
             </p>
             <p className="text-[10px] text-slate-500 mt-0.5">
               PyMuPDF page-aware chunking • Max 25MB
@@ -133,7 +126,7 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
       {errorMessage && (
         <div role="alert" className="flex items-start space-x-2 p-2.5 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-xs">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span className="min-w-0 break-words">{errorMessage}</span>
+          <span className="min-w-0 whitespace-pre-line break-words">{errorMessage}</span>
         </div>
       )}
 
@@ -142,14 +135,14 @@ export function DocumentUpload({ onUpload, onLoadSample, uploadingFiles }: Docum
         <div className="space-y-2">
           {uploadingFiles.map((file, idx) => (
             <div
-              key={idx}
+              key={file.id}
               className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-1.5"
             >
               <div className="flex items-center space-x-1.5 text-slate-300">
                 <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin shrink-0" />
                 <span className="min-w-0 truncate font-medium">{file.filename}</span>
               </div>
-              <p role="status" className="text-[11px] text-slate-400">Uploading and indexing…</p>
+              <p role="status" className="text-[11px] text-slate-400">{idx === 0 ? 'Uploading and indexing…' : 'Waiting…'}</p>
             </div>
           ))}
         </div>

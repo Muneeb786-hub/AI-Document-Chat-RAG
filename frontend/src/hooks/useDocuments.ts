@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { DocumentItem } from '@/types/document';
 import { fetchDocuments, uploadPdf, deleteDocumentApi, loadSampleDocumentApi, retryDocumentApi } from '@/lib/api';
+import type { QueuedUpload } from '@/lib/uploads';
 import { EMPTY_SELECTION, pruneSelection, removeFromSelection, selectAdded, selectAll, toggleSelection } from '@/lib/selection';
 
 export type ListState = 'loading' | 'failed' | 'ready';
@@ -10,11 +11,18 @@ export function useDocuments() {
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [activePreviewDoc, setActivePreviewDoc] = useState<DocumentItem | null>(null);
   const [listState, setListState] = useState<ListState>('loading');
-  const [uploadingFiles, setUploadingFiles] = useState<{ filename: string }[]>([]);
+  const [uploadingFiles, setUploadingFiles] = useState<QueuedUpload[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const revision = useRef(0);
   const pendingOperations = useRef(new Set<string>());
+  const uploadQueue = useRef(Promise.resolve());
+  const uploadCount = useRef(0);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   const refreshDocuments = useCallback(async () => {
     const startedAt = revision.current;
@@ -52,15 +60,27 @@ export function useDocuments() {
     setSelection(current => selectAdded(current, doc));
     setActivePreviewDoc(doc);
   };
-  const handleUpload = async (file: File) => {
-    revision.current += 1;
+  /** Sends files one at a time, because the server accepts only a few uploads at once. */
+  const handleUpload = (files: File[]) => {
+    const batch = files.map(file => ({ id: ++uploadCount.current, filename: file.name, file }));
     setError(null);
-    setUploadingFiles(prev => [...prev, { filename: file.name }]);
-    try { addDocument(await uploadPdf(file)); }
-    catch (err) {
-      await refreshDocuments();
-      setError(err instanceof Error ? err.message : 'Upload failed.');
-    } finally { setUploadingFiles(prev => prev.filter(item => item.filename !== file.name)); }
+    setUploadingFiles(prev => [...prev, ...batch.map(({ id, filename }) => ({ id, filename }))]);
+    uploadQueue.current = uploadQueue.current.then(async () => {
+      const failures: string[] = [];
+      for (const { id, filename, file } of batch) {
+        // After a sign-out or a change of workspace, the rest must not reach another workspace.
+        if (!active.current) return;
+        revision.current += 1;
+        try { addDocument(await uploadPdf(file)); }
+        catch (err) {
+          await refreshDocuments();
+          const message = err instanceof Error ? err.message : 'Upload failed.';
+          failures.push(files.length > 1 ? `${filename}: ${message}` : message);
+          setError(failures.join('\n'));
+        } finally { setUploadingFiles(prev => prev.filter(item => item.id !== id)); }
+      }
+    });
+    return uploadQueue.current;
   };
   const handleLoadSample = async () => {
     setError(null);

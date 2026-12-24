@@ -42,8 +42,8 @@ Cmd+Shift+. to show it. Use a second browser profile or private window to stay s
 `frontend/e2e/demo.spec.ts` performs these steps in a browser, and CI runs it on every change.
 
 If asked: demo questions do not count toward the monthly question limit, so the demo shows limits with documents. The storage
-limit works the same way, but these PDFs are too small to reach it. **Compare Selected** finds little in demo mode unless the
-topic repeats a document's own words, because it uses a stricter match than questions do.
+limit works the same way, but these PDFs are too small to reach it. **Compare Selected** uses the same
+similarity threshold as questions, so raise it in Settings to leave out weakly related passages.
 
 ## Stop, repeat or remove
 

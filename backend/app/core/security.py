@@ -6,17 +6,15 @@ from pathlib import Path
 from app.core.exceptions import InvalidFileException
 from app.core.logging import logger
 
-# Malicious PDF object patterns (Active scripts, Launch actions, Embedded executables, Form submissions)
-DANGEROUS_PDF_TOKENS = [
-    b"/JavaScript",
-    b"/JS",
-    b"/Launch",
-    b"/EmbeddedFiles",
-    b"/SubmitForm",
-    b"/ImportData",
-    b"/RichMedia",
-    b"/AcroForm",
-]
+# PDF names that run scripts, start programs, send data or carry other files. A form (/AcroForm) is
+# harmless without one of these. XFA forms are refused because they hold their scripts in XML instead.
+DANGEROUS_PDF_NAMES = frozenset({
+    b"JavaScript", b"JS", b"Launch", b"EmbeddedFiles", b"SubmitForm", b"ImportData", b"RichMedia", b"XFA",
+})
+PDF_NAME = re.compile(rb"/([^\x00\t\n\x0c\r ()<>\[\]{}/%]+)")
+PDF_STRING = re.compile(rb"\((?:\\.|[^\\()])*\)", re.DOTALL)
+PDF_STREAM = re.compile(rb"stream[\r\n]+(.*?)endstream", re.DOTALL)
+PDF_OBJECT_HEADER = re.compile(rb"\d\s+\d+\s+obj\b")
 
 # Sensitive PII and API Secret patterns for outbound redaction
 PII_PATTERNS = [
@@ -64,8 +62,7 @@ def validate_pdf_compression_ratio(content: bytes, max_uncompressed_bytes: int =
     Inspect PDF compressed object streams for decompression bomb (zip bomb) payloads.
     Prevents CPU and memory starvation attacks during parsing.
     """
-    stream_pattern = re.compile(b"stream[\r\n]+(.*?)[\r\n]+endstream", re.DOTALL)
-    matches = stream_pattern.findall(content)
+    matches = PDF_STREAM.findall(content)
     total_uncompressed = 0
 
     for stream_data in matches:
@@ -86,12 +83,45 @@ def validate_pdf_compression_ratio(content: bytes, max_uncompressed_bytes: int =
                 continue
 
 
+def dangerous_pdf_name(syntax: bytes) -> str | None:
+    """The first dangerous name in PDF syntax. Names may be written with #xx escapes, such as /J#53."""
+    for match in PDF_NAME.finditer(syntax):
+        name = re.sub(rb"#([0-9A-Fa-f]{2})", lambda code: bytes([int(code[1], 16)]), match[1])
+        if name in DANGEROUS_PDF_NAMES:
+            return name.decode("ascii")
+    return None
+
+
+def refuse_active_content(name: str) -> None:
+    logger.warning("Security alert: Blocked PDF upload containing active content '/%s'", name)
+    raise InvalidFileException(
+        f"Security validation failed: PDF contains active scripting or executable actions (/{name})."
+    )
+
+
+def validate_pdf_objects(document) -> None:
+    """
+    Check every object of an opened PDF, including those inside compressed object streams, which a search
+    of the file's bytes cannot see. Call only after validate_pdf_safety, which bounds decompression.
+    """
+    for xref in (-1, *range(1, document.xref_length())):  # -1 is the trailer.
+        try:
+            syntax = document.xref_object(xref, compressed=True)
+        except (RuntimeError, ValueError):
+            continue  # Damaged, so the parser cannot read it either.
+        # Text such as (see /JS) is not a name. The parser prints strings with their brackets escaped.
+        name = dangerous_pdf_name(PDF_STRING.sub(b"()", syntax.encode("utf-8", "replace")))
+        if name:
+            refuse_active_content(name)
+
+
 def validate_pdf_safety(content: bytes) -> None:
     """
-    Comprehensive multi-layer PDF safety inspection:
+    PDF safety inspection of the file's bytes, before any parser opens it:
     1. Header Magic Bytes verification (%PDF-)
-    2. Active code / JavaScript execution exploit prevention
+    2. Names of scripts and other active content outside stream data
     3. Decompression bomb ratio defense
+    validate_pdf_objects then checks the parsed objects.
     """
     if len(content) < 5:
         raise InvalidFileException("File is corrupted or too small to be a valid document.")
@@ -103,14 +133,12 @@ def validate_pdf_safety(content: bytes) -> None:
             "Security validation failed: File does not contain a valid PDF binary signature."
         )
 
-    # 2. Inspect document binary for malicious active scripting tokens
-    for token in DANGEROUS_PDF_TOKENS:
-        if token in content:
-            token_str = token.decode("latin1", errors="ignore")
-            logger.warning("Security alert: Blocked PDF upload containing active exploit token '%s'", token_str)
-            raise InvalidFileException(
-                f"Security validation failed: PDF contains active scripting or executable actions ({token_str})."
-            )
+    # 2. Search the syntax between streams. Compressed image data can contain "/JS" by chance, so stream
+    # data is skipped, unless it holds a written-out object that another reader could be led to.
+    name = dangerous_pdf_name(PDF_STREAM.sub(
+        lambda stream: stream[0] if PDF_OBJECT_HEADER.search(stream[1]) else b"stream endstream", content))
+    if name:
+        refuse_active_content(name)
 
     # 3. Verify decompression safety
     validate_pdf_compression_ratio(content)

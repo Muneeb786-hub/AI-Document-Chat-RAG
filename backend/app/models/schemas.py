@@ -161,6 +161,7 @@ class DocumentCompareRequest(BaseModel):
         return value
 
     comparison_topic: Optional[str] = Field(max_length=1500, default="Key findings, methodology, and quantitative performance metrics", description="Focus topic for comparative breakdown")
+    score_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Minimum similarity score, as for a question")
     top_k_per_doc: int = Field(default=3, ge=1, le=10, description="Number of context chunks to retrieve per document")
 
 

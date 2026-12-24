@@ -175,3 +175,92 @@ test('selection limits are explained and never produce an oversized request', as
   await expect(page.getByText('10 of 20 selected',{exact:true})).toBeVisible();
   await expect(compare).toBeEnabled();
 });
+
+test('several dropped PDFs are all added, compared with an ordinary question, and deleted only after confirming', async ({ page, request }, info) => {
+  // Dropping files needs a mouse, and the server allows 15 uploads a minute across the whole suite.
+  test.skip(info.project.name !== 'desktop');
+  const headers = { Authorization: `Bearer ${token}` };
+  const ids: string[] = [];
+  page.on('response', async response => {
+    if (response.url().endsWith('/documents/upload') && response.status() === 201) ids.push((await response.json()).document.id);
+  });
+  try {
+    await page.goto('/');
+    await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+    await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+    await page.getByRole('button', { name: 'Expand Document Sidebar (Cmd+B)', exact: true }).click();
+    const files = [
+      { name: 'lyra-handbook.pdf', bytes: [...syntheticPdf('Lyra staff may work from home three days a week. Backups are kept for 30 days and tested quarterly. Expenses need approval.')] },
+      { name: 'notes.txt', bytes: [65] },
+      { name: 'orion-handbook.pdf', bytes: [...syntheticPdf('Orion staff work in the office on Mondays. Backups are kept for 14 days and tested yearly. Travel is booked centrally.')] },
+    ];
+    const dropped = await page.evaluateHandle(items => {
+      const transfer = new DataTransfer();
+      for (const item of items) transfer.items.add(new File([new Uint8Array(item.bytes)], item.name));
+      return transfer;
+    }, files);
+    await page.getByRole('button', { name: 'Upload PDF', exact: true }).dispatchEvent('drop', { dataTransfer: dropped });
+    await expect(page.getByRole('alert').filter({ hasText: 'notes.txt: Only PDF documents are supported' })).toBeVisible();
+    for (const name of ['lyra-handbook.pdf', 'orion-handbook.pdf']) await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Uploading and indexing…')).toHaveCount(0);
+    expect(ids).toHaveLength(2);
+
+    await page.getByRole('button', { name: 'Compare Selected (2)', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Compare document evidence', exact: true });
+    await expect(dialog.getByRole('table')).toBeVisible();
+    await dialog.getByLabel('Comparison topic').fill('How long are backups kept?');
+    await dialog.getByRole('button', { name: 'Retrieve evidence', exact: true }).click();
+    await expect(dialog.getByRole('table')).toContainText('kept for 30 days');
+    await expect(dialog.getByRole('table')).toContainText('kept for 14 days');
+    await page.keyboard.press('Escape');
+
+    const remove = page.getByRole('button', { name: 'Delete Document', exact: true });
+    await expect(remove).toHaveCount(2);
+    await remove.first().click();
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(remove).toHaveCount(2);
+    expect((await (await request.get(`${api}/documents`, { headers })).json()).total).toBe(2);
+    await remove.first().click();
+    const deleted = page.waitForResponse(response => response.request().method() === 'DELETE');
+    await page.getByRole('button', { name: 'Yes, delete', exact: true }).click();
+    expect((await deleted).ok()).toBe(true);
+    await expect(remove).toHaveCount(1);
+  } finally { for (const id of ids) await request.delete(`${api}/documents/${id}`, { headers }); }
+});
+
+test('dictation shows each word once and never overwrites typing', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const headers = { Authorization: `Bearer ${token}` };
+  await page.addInitScript(() => {
+    class ScriptedRecognition {
+      onresult?: (event: { results: { transcript: string }[][] }) => void;
+      onend?: () => void;
+      constructor() {
+        (window as unknown as { hear: (...parts: string[]) => void }).hear =
+          (...parts) => this.onresult?.({ results: parts.map(transcript => [{ transcript }]) });
+      }
+      start() {}
+      stop() { this.onend?.(); }
+      abort() { this.onend?.(); }
+    }
+    Object.assign(window, { SpeechRecognition: ScriptedRecognition, webkitSpeechRecognition: ScriptedRecognition });
+  });
+  const hear = (...parts: string[]) => page.evaluate(words => (window as unknown as { hear: (...parts: string[]) => void }).hear(...words), parts);
+  const sample = await request.post(`${api}/documents/sample`, { headers });
+  const id = (await sample.json()).document.id;
+  try {
+    await page.goto('/');
+    await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+    await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+    await page.getByRole('button', { name: 'Select all documents', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Your question' });
+    await input.fill('For Lyra:');
+    await page.getByRole('button', { name: 'Voice dictation', exact: true }).click();
+    for (const words of ['how', 'how long', 'how long are backups kept']) await hear(words);
+    await expect(input).toHaveValue('For Lyra: how long are backups kept');
+    await input.press('End');
+    await input.pressSequentially('?');
+    await expect(input).toHaveValue('For Lyra: how long are backups kept?');
+    await expect(page.getByRole('button', { name: 'Voice dictation', exact: true })).toBeVisible();
+  } finally { await request.delete(`${api}/documents/${id}`, { headers }); }
+});

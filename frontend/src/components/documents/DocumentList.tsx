@@ -51,6 +51,7 @@ export function DocumentList({
   canWrite = true,
 }: DocumentListProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   const selectionFull = selectedDocIds.length >= MAX_SELECTED_DOCUMENTS;
   const tooManyToCompare = selectedDocIds.length > MAX_COMPARED_DOCUMENTS;
@@ -218,7 +219,8 @@ export function DocumentList({
                     >{doc.status === 'ready' ? 'Rebuild' : 'Retry'}</button>}
                     {doc.can_delete !== false && <button
                       disabled={doc.status === 'processing'}
-                      onClick={() => onDelete(doc.id)}
+                      // A deletion that was already confirmed, but did not finish, needs no second question.
+                      onClick={() => doc.status === 'deleting' ? onDelete(doc.id) : setConfirmingId(doc.id)}
                       className="p-1.5 rounded-lg border border-transparent hover:border-red-500/20 text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                       title={doc.status === "deleting" ? "Retry Deletion" : "Delete Document"}
                     >
@@ -226,6 +228,16 @@ export function DocumentList({
                     </button>}
                   </div>
                 </div>
+
+                {confirmingId === doc.id && doc.can_delete !== false && doc.status !== 'deleting' && (
+                  <div role="group" aria-label={`Delete ${doc.original_filename || doc.filename}?`} className="mt-2 space-y-2 rounded-lg border border-red-500/30 bg-red-950/30 p-2 text-xs text-slate-200">
+                    <p role="alert">Delete this document? The file and any saved answers that used it are erased for good.</p>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={doc.status === 'processing'} onClick={() => { setConfirmingId(null); void onDelete(doc.id); }} className="rounded-lg bg-red-700 px-3 py-1.5 hover:bg-red-600 disabled:opacity-50">Yes, delete</button>
+                      <button type="button" onClick={() => setConfirmingId(null)} className="rounded-lg border border-slate-700 px-3 py-1.5 hover:bg-slate-800">Keep</button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Status Indicator */}
                 <div className="mt-2 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px]">
