@@ -129,13 +129,14 @@ test('same-named documents stay separate in the evidence comparison table', asyn
     await expect(page.getByText('operations.pdf',{exact:true})).toHaveCount(2);
     await page.getByRole('button',{name:'Select All',exact:true}).click();
     await page.getByRole('button',{name:'Compare Selected (2)',exact:true}).click();
-    const dialog=page.getByRole('dialog',{name:'Compare document evidence',exact:true});
-    await expect(dialog.getByRole('table')).toBeVisible();
-    await dialog.getByLabel('Comparison topic').fill('production backups retained days');
-    await dialog.getByRole('button',{name:'Retrieve evidence',exact:true}).click();
-    await expect(dialog.getByRole('table')).toContainText('30 days');
-    await expect(dialog.getByRole('table')).toContainText('14 days');
-    for (const id of ids) await expect(dialog.getByRole('columnheader').filter({hasText:id})).toBeVisible();
+    const dialog=page.getByRole('dialog',{name:'Compare documents',exact:true});
+    const regions=ids.map(id=>dialog.locator('section').filter({hasText:id}));
+    for (const region of regions) await expect(region.getByRole('heading',{name:'operations.pdf',exact:true})).toBeVisible();
+    await dialog.getByLabel('Topic').fill('production backups retained days');
+    await dialog.getByRole('button',{name:'Compare',exact:true}).click();
+    // Each document shows its own passage and never the other one's.
+    await expect(regions[0]).toContainText('30 days'); await expect(regions[0]).not.toContainText('14 days');
+    await expect(regions[1]).toContainText('14 days'); await expect(regions[1]).not.toContainText('30 days');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Compare Selected (2)',exact:true})).toBeFocused();
@@ -206,12 +207,12 @@ test('several dropped PDFs are all added, compared with an ordinary question, an
     expect(ids).toHaveLength(2);
 
     await page.getByRole('button', { name: 'Compare Selected (2)', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Compare document evidence', exact: true });
-    await expect(dialog.getByRole('table')).toBeVisible();
-    await dialog.getByLabel('Comparison topic').fill('How long are backups kept?');
-    await dialog.getByRole('button', { name: 'Retrieve evidence', exact: true }).click();
-    await expect(dialog.getByRole('table')).toContainText('kept for 30 days');
-    await expect(dialog.getByRole('table')).toContainText('kept for 14 days');
+    const dialog = page.getByRole('dialog', { name: 'Compare documents', exact: true });
+    await expect(dialog.getByRole('region', { name: 'lyra-handbook.pdf', exact: true })).toBeVisible();
+    await dialog.getByLabel('Topic').fill('How long are backups kept?');
+    await dialog.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(dialog.getByRole('region', { name: 'lyra-handbook.pdf', exact: true })).toContainText('kept for 30 days');
+    await expect(dialog.getByRole('region', { name: 'orion-handbook.pdf', exact: true })).toContainText('kept for 14 days');
     await page.keyboard.press('Escape');
 
     const remove = page.getByRole('button', { name: 'Delete Document', exact: true });
@@ -285,8 +286,8 @@ test('a readable name, a reachable delete question, a printable answer and one t
     // Extraction needs a live provider, so only the request is checked here.
     await page.getByRole('button', { name: 'Collapse Sidebar (Cmd+B)', exact: true }).click();
     await page.getByRole('button', { name: /settings/i }).first().click();
-    await page.getByRole('slider').nth(1).fill('0.35');
-    await page.getByRole('button', { name: /apply|save/i }).click();
+    await page.getByRole('slider', { name: 'Minimum match' }).fill('0.35');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
     let sent: Record<string, unknown> = {};
     await page.route('**/api/v1/chat/extract', route => {
       if (route.request().method() === 'POST') sent = route.request().postDataJSON();
@@ -304,8 +305,8 @@ test('a readable name, a reachable delete question, a printable answer and one t
     await page.getByRole('button', { name: 'Collapse Sidebar (Cmd+B)', exact: true }).click();
     const settings = page.getByRole('button', { name: /settings/i }).first();
     await settings.click();
-    await page.getByRole('slider').nth(1).fill('0');
-    await page.getByRole('button', { name: /apply|save/i }).click();
+    await page.getByRole('slider', { name: 'Minimum match' }).fill('0');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await page.getByRole('textbox').fill('How long are Lyra production backups retained?');
     await page.keyboard.press('Enter');
     await expect(page.getByText(`${name}, page 1:`)).toBeVisible();
@@ -358,13 +359,16 @@ test('dictation shows each word once and never overwrites typing', async ({ page
   } finally { await request.delete(`${api}/documents/${id}`, { headers }); }
 });
 
-test('Settings and the command palette are named dialogs that keep and return keyboard focus', async ({ page }) => {
+test('Settings and the command palette are named dialogs that keep and return keyboard focus', async ({ page }, info) => {
   await page.goto('/');
   await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
   await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
   const opener = page.getByRole('button', { name: 'Settings', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-  const topK = dialog.getByRole('slider', { name: 'Top-K Context Chunks' });
+  const topK = dialog.getByRole('slider', { name: 'Passages per question' });
+  const section = dialog.getByRole('button', { name: 'Preferences', exact: true });
+  const phone = info.project.name === 'phone';
+  const openPreferences = async () => { if (phone) await section.press('Enter'); };
   const close = dialog.getByRole('button', { name: 'Close settings', exact: true });
   const staysInside = async (key: string) => {
     for (let i = 0; i < 12; i++) {
@@ -374,7 +378,9 @@ test('Settings and the command palette are named dialogs that keep and return ke
   };
   await opener.focus();
   await page.keyboard.press('Enter');
-  await expect(topK).toBeFocused();
+  await expect(section).toBeFocused();
+  await openPreferences();
+  if (phone) await expect(dialog.getByRole('button', { name: 'Settings', exact: true })).toBeFocused();
   await staysInside('Tab');
   await staysInside('Shift+Tab');
   await topK.fill('9');
@@ -384,6 +390,7 @@ test('Settings and the command palette are named dialogs that keep and return ke
 
   // Closing without applying keeps the previous value.
   await page.keyboard.press('Enter');
+  await openPreferences();
   await expect(topK).toHaveValue('4');
   await close.press('Enter');
   await expect(dialog).toHaveCount(0);
@@ -393,10 +400,10 @@ test('Settings and the command palette are named dialogs that keep and return ke
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Command palette', exact: true });
   await expect(palette.getByRole('textbox')).toBeFocused();
-  await palette.getByRole('textbox').fill('temperature');
+  await palette.getByRole('textbox').fill('settings');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
-  await expect(topK).toBeFocused();
+  await expect(section).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
