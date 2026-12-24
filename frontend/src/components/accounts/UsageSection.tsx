@@ -1,24 +1,28 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { fetchUsage, resetDate, usageRows, WorkspaceUsage } from '@/lib/usage';
+import { BillingSection } from './BillingSection';
 import { ErrorText } from './forms';
 
 const NOTES = { ok: '', near: 'Almost used up.', full: 'Limit reached.' };
 
-export function UsageSection({ workspaceName }: { workspaceName: string }) {
+/** Usage for every member, with the simulated plan controls below it for admins. */
+export function UsageSection({ workspaceName, isAdmin }: { workspaceName: string; isAdmin: boolean }) {
   const [usage, setUsage] = useState<WorkspaceUsage | null>(null);
+  const [changes, setChanges] = useState(0);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     fetchUsage().then(value => { if (active) setUsage(value); }, err => { if (active) setError(err instanceof Error ? err.message : 'Usage could not be loaded.'); });
     return () => { active = false; };
-  }, []);
-  return (
+  }, [changes]);
+  return (<>
     <section aria-label="Workspace usage" className="space-y-3 border-t border-slate-800 pt-4">
       <h3 className="text-sm font-semibold">Usage in {workspaceName}</h3>
       <ErrorText>{error}</ErrorText>
       {!usage && !error && <p role="status" className="text-sm text-slate-400">Loading usage…</p>}
       {usage && <>
+        {usage.simulated_plan && <p className="text-sm">Plan: {usage.simulated_plan} <span className="text-slate-400">(simulated)</span></p>}
         <ul className="space-y-3">
           {usageRows(usage).map(row => (
             <li key={row.label} className="space-y-1 text-sm">
@@ -34,5 +38,6 @@ export function UsageSection({ workspaceName }: { workspaceName: string }) {
         </p>
       </>}
     </section>
-  );
+    {isAdmin && usage?.simulated_plan && <BillingSection onChanged={() => setChanges(count => count + 1)} />}
+  </>);
 }

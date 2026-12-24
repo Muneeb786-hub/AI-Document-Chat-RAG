@@ -161,8 +161,14 @@ docker compose run --rm --no-deps -v "$PWD/private:/private" backend \
   python -m operations.accounts upgrade --vectors /app/data/chroma_db/demo --snapshot /private/before-upgrade
 ```
 
-It works from any earlier accounts release, adds tables and leaves existing records as they are. Usage counts start at zero. The previous release cannot open an updated
-workspace; to go back, restore the snapshot into empty storage.
+It works from any earlier accounts release, adds tables and leaves existing records as they are. Usage counts that did not exist
+yet start at zero. Every existing workspace is recorded as having its **original limits**, which are the server's
+`WORKSPACE_*` settings, so its limits do not change. The previous release cannot open an updated workspace; to go back, restore the snapshot into empty storage.
+
+### Demonstrating plans
+
+Set `SIMULATED_BILLING=true` with `ACCESS_MODE=accounts` and restart the backend. It is free and needs no outside account.
+See [what is simulated](access-model.md#simulated-plans-and-billing) and the [walkthrough](demo-walkthrough.md#plans-and-simulated-billing).
 
 ### Helping people later
 

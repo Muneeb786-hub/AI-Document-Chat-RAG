@@ -46,6 +46,8 @@ ROUTES = {
     ('POST', '/workspace/leave'): MEMBER,
     ('PATCH', '/workspace'): MANAGE,
     ('GET', '/workspace/usage'): READ,
+    ('GET', '/workspace/billing'): MANAGE,
+    ('POST', '/workspace/billing'): MANAGE,
     ('GET', '/workspace/members'): MANAGE,
     ('PATCH', '/workspace/members/{user_id}'): MANAGE,
     ('DELETE', '/workspace/members/{user_id}'): MANAGE,

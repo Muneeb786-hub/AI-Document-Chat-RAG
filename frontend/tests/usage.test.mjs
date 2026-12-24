@@ -12,8 +12,8 @@ const { usageRows, resetDate } = sandbox.exports;
 const MB = 1024 * 1024;
 
 test('usage is described against each limit, with warnings from 80%', () => {
-  const rows = usageRows({ questions: { used: 399, limit: 500, resets_at: 0 }, documents: { used: 80, limit: 100 }, storage_bytes: { used: 500 * MB, limit: 500 * MB }, live: true });
-  assert.deepEqual([...rows.map(row => `${row.text} ${row.state}`)], ['399 of 500 ok', '80 of 100 near', '500 of 500 MB full']);
+  const rows = usageRows({ questions: { used: 1399, limit: 2000, resets_at: 0 }, documents: { used: 80, limit: 100 }, storage_bytes: { used: 500 * MB, limit: 500 * MB }, live: true });
+  assert.deepEqual([...rows.map(row => `${row.text} ${row.state}`)], ['1,399 of 2,000 ok', '80 of 100 near', '500 of 500 MB full']);
 });
 
 test('a limit of zero is full, and the reset date is the UTC date', () => {

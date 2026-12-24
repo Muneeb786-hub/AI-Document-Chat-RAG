@@ -27,6 +27,7 @@ excerpts, not generated model answers. No customer documents or provider keys ar
 - Sign in with accounts, switch workspaces, invite people, and give each a reader, editor or admin role.
 - Reopen, rename, export or delete your own saved conversations; nobody else in the workspace can read them.
 - Limit each workspace's monthly questions, documents and storage, and cap provider spending for the whole server.
+- Demonstrate Free, Pro and Team plans with simulated billing. Nothing is sold or charged.
 - Or use access tokens: one shared corpus, or personal credentials with private corpora.
 - Compare retrieved evidence by document ID and save private, client-reported response feedback.
 - Parse PDFs in bounded child processes, with Linux syscall confinement in the supported containers.

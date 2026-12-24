@@ -116,3 +116,41 @@ Usage limits in accounts mode, for each workspace:
 - A workspace already above a limit keeps everything; it only cannot add more.
 - Every member sees the workspace totals under **Account**. Nobody sees a count for another person, and no web page or
   API shows costs. Those are for [whoever runs the server](deployment.md#provider-spending).
+
+## Simulated plans and billing
+
+This is a portfolio demonstration. **No plan is sold.** Prices, subscriptions, payments and failures are scripted inside
+the application. There is no payment provider, checkout, card form, invoice or payout, and no request leaves the server.
+
+It is off unless `SIMULATED_BILLING=true`, and works only in accounts mode. While it is off, every workspace has the server's
+limits above. Leave it off anywhere admins must not raise their own limits, because in the demonstration they can.
+
+| Plan | Demo price | Questions a month | Documents | Storage |
+| --- | --- | --- | --- | --- |
+| Free | $0 | 50 | 10 | 50 MB |
+| Pro | $15 a month | 500 | 100 | 500 MB |
+| Team | $39 a month | 2,000 | 400 | 2,000 MB |
+| Original limits | $0 | `WORKSPACE_MONTHLY_QUESTIONS` | `WORKSPACE_MAX_DOCUMENTS` | `WORKSPACE_MAX_STORAGE_MB` |
+
+**Original limits** is for workspaces that existed before plans, or came from token mode, so that no one loses anything.
+Installations set up with `create-admin` start on Free. When a subscription ends, a workspace returns to whichever of the two it had.
+
+What is real:
+
+- Limits are enforced on the server, in the same transaction that counts the question or adds the document.
+- Usage carries over when the plan changes. Questions still reset on the 1st at midnight UTC, never with the billing period.
+- Lower limits delete nothing. Reading, exporting, deleting and account access keep working above a limit.
+- Only workspace admins see or use the controls, for their own workspace. Other members see the plan's name.
+- Choosing a plan never turns on paid AI calls or changes the [spending ceiling](deployment.md#provider-spending).
+
+What is simulated, by `script` in `backend/app/services/billing_service.py`:
+
+- **Upgrade:** takes effect at once. **Downgrade** and **cancellation** wait for the end of the billing period.
+- **Failed payment:** the plan stays until the period ends. A successful payment before then keeps it.
+- **Billing period:** ends only when an admin chooses **End billing period**. No real date is involved.
+
+Each step writes a numbered event that holds the whole subscription, then applies it in a second transaction:
+
+- An event is applied only if it is newer than the last one applied, so repeated and late events change nothing.
+- Every change names the version the admin saw. A repeated click, or a second admin's change, gets a 409 instead of applying twice.
+- If the server stops between the two steps, the event is applied at the next start or before the next change.

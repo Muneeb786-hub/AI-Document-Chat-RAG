@@ -1,11 +1,11 @@
-"""Schema 4: accounts, workspaces, workspace-owned documents and saved conversations. Importing this never opens a database."""
+"""Accounts, workspaces, workspace-owned documents, saved conversations, question counts and simulated plans. Importing this never opens a database."""
 import hashlib
 import re
 import unicodedata
 
 TOKEN_SCHEMA = 2
-ACCOUNT_SCHEMA = 5
-FIRST_ACCOUNT_SCHEMA = 3  # `python -m operations.accounts upgrade` adds saved conversations (4) and question counts (5).
+ACCOUNT_SCHEMA = 6
+FIRST_ACCOUNT_SCHEMA = 3  # `python -m operations.accounts upgrade` adds saved conversations (4), question counts (5) and plans (6).
 INVITATION_SECONDS = 72 * 3600
 
 ACCOUNT_TABLES = (
@@ -135,6 +135,32 @@ QUESTION_TABLES = (
         started_at REAL NOT NULL,
         PRIMARY KEY(workspace_id,request_key))""",
     'CREATE INDEX question_uses_month ON question_uses(workspace_id,month,state)',
+)
+
+# Simulated billing. `base` is what a workspace has without a subscription; 'original' keeps the server's own limits.
+PLAN_TABLES = (
+    """CREATE TABLE workspace_plans (
+        workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
+        base TEXT NOT NULL CHECK(base IN ('original','free')),
+        plan TEXT CHECK(plan IN ('pro','team')),
+        status TEXT NOT NULL DEFAULT 'none' CHECK(status IN ('none','active','past_due','ended')),
+        renews_as TEXT CHECK(renews_as IN ('pro','team')),
+        period INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 0,
+        CHECK((plan IS NOT NULL) = (status IN ('active','past_due'))))""",
+    # Each event holds the whole subscription after it. outcome is NULL until the event is delivered.
+    """CREATE TABLE billing_events (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        sequence INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        plan TEXT,
+        status TEXT NOT NULL,
+        renews_as TEXT,
+        period INTEGER NOT NULL,
+        created_at REAL NOT NULL,
+        outcome TEXT CHECK(outcome IN ('applied','superseded')),
+        UNIQUE(workspace_id,sequence))""",
 )
 
 

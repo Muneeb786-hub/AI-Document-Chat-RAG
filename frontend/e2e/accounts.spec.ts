@@ -125,9 +125,11 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   // Every member sees the workspace totals, without costs or other people's counts.
   await button(reader, 'Account').click();
   const usage = reader.getByRole('region', { name: 'Workspace usage' });
-  await expect(usage.getByText('0 of 500', { exact: true })).toBeVisible();
-  await expect(usage.getByText(/^[1-9]\d* of 100$/)).toBeVisible();
-  await expect(usage.getByText(/of 500 MB$/)).toBeVisible();
+  await expect(usage.getByText(/^0 of [\d,]+$/)).toBeVisible();
+  await expect(usage.getByText(/^[1-9]\d* of [\d,]+$/)).toBeVisible();
+  await expect(usage.getByText(/of [\d,]+ MB$/)).toBeVisible();
+  await expect(usage.getByText('(simulated)')).toBeVisible();
+  await expect(reader.getByRole('region', { name: 'Simulated billing' })).toHaveCount(0);
   await expect(usage).not.toContainText('$');
   await expect(usage).not.toContainText(admin);
   expect(await fitsWidth(reader)).toBe(true);
@@ -147,6 +149,44 @@ test('invite a reader, who can ask but not change documents, then remove them', 
   await button(reader, 'Sign out').click();
   await expect(reader.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await context.close();
+});
+
+test('an admin runs a simulated subscription from upgrade to expiry', async ({ page }) => {
+  const outside: string[] = [];
+  page.on('request', request => { if (new URL(request.url()).hostname !== 'localhost') outside.push(request.url()); });
+  await signIn(page, admin);
+  await button(page, 'Account').click();
+  const usage = page.getByRole('region', { name: 'Workspace usage' });
+  const billing = page.getByRole('region', { name: 'Simulated billing' });
+  await expect(billing.getByText('nothing is charged')).toBeVisible();
+  await expect(billing.getByText('$39/month demo price')).toBeVisible();
+  const before = await usage.getByText(/^[\d,]+ of [\d,]+$/).allTextContents();
+  await button(page, 'Switch to Pro').click();
+  await expect(usage.getByText('Plan: Pro')).toBeVisible();
+  await button(page, 'Switch to Team').click();
+  await expect(usage.getByText('0 of 2,000', { exact: true })).toBeVisible();
+  await button(page, 'Simulate failed payment').click();
+  await expect(billing.getByRole('status')).toContainText('payment failed');
+  await expect(button(page, 'Switch to Pro')).toHaveCount(0);
+  await button(page, 'Simulate successful payment').click();
+  await button(page, 'Switch to Pro').click();
+  await expect(billing.getByRole('status')).toContainText('Team changes to Pro');
+  await button(page, 'End billing period').click();
+  await expect(usage.getByText('Plan: Pro')).toBeVisible();
+
+  // The plan is stored on the server, so it survives a reload.
+  await page.reload();
+  await button(page, 'Account').click();
+  await expect(usage.getByText('Plan: Pro')).toBeVisible();
+  await button(page, 'Cancel plan').click();
+  await expect(billing.getByRole('status')).toContainText('Cancelled');
+  await button(page, 'End billing period').click();
+  await expect(billing.getByRole('status')).toContainText('subscription ended');
+  expect(await usage.getByText(/^[\d,]+ of [\d,]+$/).allTextContents()).toEqual(before);
+  await billing.getByText('Recent simulated events').click();
+  await expect(billing.getByText(/Subscription ended$/)).not.toHaveCount(0);
+  expect(await fitsWidth(page)).toBe(true);
+  expect(outside).toEqual([]);
 });
 
 test('the last admin is protected, and changing a password ends other sessions', async ({ page, browser }, info) => {

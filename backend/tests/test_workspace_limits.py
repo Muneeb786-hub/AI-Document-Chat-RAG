@@ -65,8 +65,9 @@ async def test_members_see_only_their_workspace_totals(world, provider):
     await ask(world.ann, world.a, doc)
     reply = await world.rae('GET', '/workspace/usage', world.a)
     body = reply.json()
-    assert set(body) == {'questions', 'documents', 'storage_bytes', 'live'}
+    assert set(body) == {'questions', 'documents', 'storage_bytes', 'simulated_plan', 'live'}
     assert body['questions'] == {'used': 2, 'limit': 500, 'resets_at': spending.next_month(time.time())}
+    assert body['simulated_plan'] is None  # Plans are off by default, so the server's own limits apply.
     assert body['documents'] == {'used': 1, 'limit': 100} and body['storage_bytes']['used'] == len(pdf(TEXT))
     assert not any(word in reply.text for word in ('cost', 'usd', world.ann.id, world.ann.email))
     other = (await world.ben('GET', '/workspace/usage', world.b)).json()
@@ -100,7 +101,7 @@ async def test_at_the_limit_nothing_is_asked_but_everything_else_works(world, pr
     refused = await ask(world.ann, world.a, doc, path='/chat/query')
     assert refused.status_code == 429 and '(UTC)' in refused.json()['detail']
     upload = await world.ed('POST', '/documents/upload', world.a, files={'file': ('b.pdf', pdf('Second'), 'application/pdf')})
-    assert upload.status_code == 409 and 'Delete one' in upload.text
+    assert upload.status_code == 409 and 'Delete some' in upload.text
     assert provider.calls == calls
     # Another workspace is unaffected, and so is everything that does not add usage.
     assert (await world.ben.upload(world.b, 'Beta text.'))
