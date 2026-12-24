@@ -70,7 +70,8 @@ give the same result. In demo mode the score only measures shared words, common 
 | How many days are Lyra production backups retained? | 0.58 | The right passage first | The same | The same | The same, up to 0.55 |
 
 At 0 nothing is left out, as **Settings** says, so unrelated passages are expected there. No single value separates related from unrelated
-questions, so the default stays at 0 and the page explains it. **Advanced** below a new answer shows the minimum match it used.
+questions, so the default stays at 0 and the page explains it. A changed value is used only
+after **Apply**, and returns to 0 when the page is reloaded, so two attempts at one question can differ. **Advanced** below a new answer shows the minimum match it used.
 
 ### Ranking
 

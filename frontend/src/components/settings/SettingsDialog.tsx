@@ -70,7 +70,7 @@ export function SettingsDialog({ access, settings, onApply, onClose }: {
                 {view === 'members' && <MembersSection account={access.account} onChanged={access.reload} />}
                 {view === 'usage' && <UsageSection workspaceName={access.workspace.name} isAdmin={access.workspace.role === 'admin'} />}
               </>}
-              {view === 'preferences' && <PreferencesSection draft={draft} onDraft={setDraft} onApply={() => { onApply(draft); onClose(); }} />}
+              {view === 'preferences' && <PreferencesSection applied={settings} draft={draft} onDraft={setDraft} onApply={() => { onApply(draft); onClose(); }} />}
             </div>
           </div>}
         </>}

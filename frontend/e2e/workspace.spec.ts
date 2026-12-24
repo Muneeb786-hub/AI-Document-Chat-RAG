@@ -331,7 +331,10 @@ test('a readable name, a reachable delete question, a printable answer and one t
     await expect(page.getByRole('button', { name: `S1 ${name} page 1`, exact: true })).toBeVisible();
     // The same question again, now with a minimum match that nothing can reach.
     await openSettings(page, 'Preferences');
+    const pending = page.getByText('Not used yet. Choose Apply to search with these values.');
+    await expect(pending).toHaveCount(0);
     await page.getByRole('slider', { name: 'Minimum match' }).fill('0.8');
+    await expect(pending).toBeVisible();
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await page.getByRole('textbox').fill('How many moons does Mars have?');
     await page.keyboard.press('Enter');
