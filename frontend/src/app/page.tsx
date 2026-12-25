@@ -61,7 +61,11 @@ function Workspace({ demoMode, role, access }: { demoMode: boolean; role?: Role;
   const closeSource = () => {
     setSourceOpen(false); setActiveCitation(null);
     // The control may have gone with the screen it was on; the keyboard then continues from the top of the page.
-    requestAnimationFrame(() => (sourceTrigger.current?.isConnected ? sourceTrigger.current : header.current?.querySelector('button'))?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      // The next frame can be late. By then the dialog has returned the focus, or the person has moved on; leave both alone.
+      if (document.activeElement && document.activeElement !== document.body) return;
+      (sourceTrigger.current?.isConnected ? sourceTrigger.current : header.current?.querySelector('button'))?.focus({ preventScroll: true });
+    });
   };
   const toggleDocuments = useCallback(() => {
     if (narrow) setDocumentsOpen(open => !open);

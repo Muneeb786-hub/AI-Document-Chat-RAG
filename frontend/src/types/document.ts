@@ -21,6 +21,8 @@ export interface DocumentItem {
   status: 'processing' | 'ready' | 'error' | 'deleting' | 'deleted';
   searchable?: boolean;
   can_retry?: boolean;
+  /** The stored file itself cannot be indexed, so it is never offered for another try. */
+  needs_new_file?: boolean;
   can_delete?: boolean;
   content_sha256?: string;
   index_id?: string;
