@@ -30,7 +30,8 @@ PASSWORD = 'synthetic orchard lantern 42'
 def pdf(text):
     with fitz.open() as document:
         document.new_page().insert_text((50, 72), text)
-        return document.tobytes()
+        # A random file ID is written in one of two forms, so about one copy in a hundred would have another length.
+        return document.tobytes(no_new_id=True)
 
 
 class Person:
