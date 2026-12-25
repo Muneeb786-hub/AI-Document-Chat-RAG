@@ -29,7 +29,7 @@ This is a retrieved-evidence matrix, not generated quantitative extraction or an
 report. It remains usable in offline demo mode.
 
 **OCR remains unsupported deliberately.** The upload control states that text-searchable PDFs are
-required; empty/scanned documents continue to fail visibly and retain the normal retry/delete path.
+required; empty/scanned documents continue to fail visibly. The list asks for a readable copy and offers deletion, not a retry.
 Use a trusted local OCR tool first, inspect its output, then upload the searchable copy as a new source.
 Offsets refer to that uploaded copy's extracted text. Never substitute synthetic text for failed OCR.
 Adding an OCR engine requires separate resource, language and accuracy tests; this change makes no OCR claim.

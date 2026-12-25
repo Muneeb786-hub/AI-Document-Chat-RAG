@@ -523,3 +523,59 @@ test('uploading, a long name, a long question and a failed answer all stay reada
   await expect(page.getByText('Answered this time', { exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveJSProperty('scrollWidth', await page.locator('html').evaluate(element => element.clientWidth));
 });
+
+test('closing a source never takes the keyboard back from someone who has already moved on', async ({ page }) => {
+  // Every reply is scripted, so this uses none of the suite's shared upload allowance.
+  const cors = { 'Access-Control-Allow-Origin': 'http://localhost:3002', 'Access-Control-Allow-Headers': 'authorization,content-type,idempotency-key', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' };
+  const id = '00000000-0000-4000-8000-000000000001', text = 'Backups are kept for 30 days.';
+  const document = { id, filename: 'plan.pdf', original_filename: 'plan.pdf', file_size_bytes: 1000, page_count: 1, chunk_count: 1, created_at: new Date().toISOString(), status: 'ready', searchable: true, can_retry: false };
+  const citation = { id: 'c1', doc_id: id, doc_name: 'plan.pdf', page_number: 1, snippet: text, label: 'S1', chunk_id: 'c1', char_start: 0, char_end: text.length };
+  await page.route('**/api/v1/documents', route => route.fulfill({ json: { total: 1, documents: [document] }, headers: cors }));
+  await page.route('**/api/v1/documents/*/chunks', route => route.fulfill({ json: { total: 1, doc_id: id, chunks: [{ chunk_id: 'c1', doc_id: id, chunk_index: 0, page_number: 1, content: text, char_start: 0, char_end: text.length }] }, headers: cors }));
+  await page.route('**/api/v1/chat/stream', route => route.fulfill({ status: 200, contentType: 'text/event-stream', headers: cors, body: `data: ${JSON.stringify({ citations: [citation] })}\n\ndata: {"token":"Thirty days [S1]."}\n\ndata: [DONE]\n\n` }));
+  await page.goto('/');
+  await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+  await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  await openDocuments(page);
+  await page.getByRole('checkbox', { name: 'plan.pdf', exact: true }).check();
+  await closeDocuments(page);
+  const input = page.getByRole('textbox', { name: 'Your question' });
+  await input.fill('How long are backups kept?');
+  await input.press('Enter');
+  const source = page.getByRole('button', { name: 'S1 plan.pdf page 1', exact: true });
+  await source.click();
+  // A busy computer draws the next frame late. Holding it makes that order certain instead of occasional.
+  await page.evaluate(() => {
+    const held: FrameRequestCallback[] = [];
+    const draw = window.requestAnimationFrame;
+    window.requestAnimationFrame = callback => held.push(callback);
+    Object.assign(window, { drawHeldFrames: () => { window.requestAnimationFrame = draw; held.forEach(callback => callback(performance.now())); return held.length; } });
+  });
+  await page.getByRole('button', { name: narrow(page) ? 'Conversation' : 'Close source', exact: true }).click();
+  await input.fill('And the archives?');
+  expect(await page.evaluate(() => (window as unknown as { drawHeldFrames: () => number }).drawHeldFrames())).toBeGreaterThan(0);
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'And the archives?', exact: true })).toBeVisible();
+  await expect(input).toHaveValue('');
+});
+
+test('a document that can never be indexed asks for another file instead of a retry', async ({ page }) => {
+  const cors = { 'Access-Control-Allow-Origin': 'http://localhost:3002', 'Access-Control-Allow-Headers': 'authorization,content-type', 'Access-Control-Allow-Methods': 'GET,OPTIONS' };
+  const failed = (number: number, name: string, error_message: string, can_retry: boolean) => ({ id: `00000000-0000-4000-8000-00000000000${number}`, filename: name, original_filename: name, file_size_bytes: 1000, page_count: 0, chunk_count: 0, created_at: new Date().toISOString(), status: 'error', searchable: false, can_retry, needs_new_file: !can_retry, error_message });
+  const documents = [
+    failed(1, 'scan.pdf', 'No searchable text was found. Add a copy with text recognition (OCR), or delete this one.', false),
+    failed(2, 'interrupted.pdf', 'This document was not added completely. Retry indexing or delete it.', true),
+  ];
+  await page.route('**/api/v1/documents', route => route.fulfill({ json: { total: 2, documents }, headers: cors }));
+  await page.goto('/');
+  await page.getByLabel('Workspace access token', { exact: true }).fill(token!);
+  await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  await openDocuments(page);
+  const row = (name: string) => page.getByRole('list', { name: 'Documents', exact: true }).getByRole('listitem').filter({ hasText: name });
+  await expect(row('scan.pdf')).toContainText('Add a copy with text recognition (OCR), or delete this one.');
+  await expect(row('scan.pdf').getByRole('button', { name: 'Retry indexing' })).toHaveCount(0);
+  await expect(row('interrupted.pdf').getByRole('button', { name: 'Retry indexing' })).toBeVisible();
+  await documentAction(page, 'scan.pdf', 'Delete');
+  await expect(page.getByRole('dialog', { name: 'Delete scan.pdf?', exact: true })).toBeVisible();
+});

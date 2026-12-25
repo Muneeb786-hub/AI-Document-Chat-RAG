@@ -12,6 +12,7 @@ names the exact reason, such as `signature`, `invalid`, `memory`, `time` or `no_
 1. **Corrupted or Scanned PDF Ingestion**:
    - *Symptom*: PyMuPDF returns empty text or raises extraction error.
    - *Fix*: Check character count per page; return user-friendly error `No searchable text was found. A scanned PDF needs text recognition (OCR) first.` rather than 500 crashes.
+   - *Retry*: The same file fails again every time, so the list asks for another copy and does not offer **Retry indexing**. It does offer it after failures that can pass, such as a busy server or a time limit. A file that failed before this distinction existed still shows it until the next attempt.
 2. **SSE Streaming Disconnects / Aborted Requests**:
    - *Symptom*: Client closes tab while LLM is generating tokens, leaving dangling async generator.
    - *Fix*: Wrap async iteration in `asyncio.CancelledError` handlers with graceful generator closing.

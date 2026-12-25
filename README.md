@@ -70,14 +70,14 @@ The [case study](docs/case-study.md) explains this and the other main decisions.
 
 ## Test results
 
-Results of 24 December 2026. The badge above shows the current state of `main`.
+Results of 25 December 2026. The badge above shows the current state of `main`.
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 600 passed, 1 skipped |
+| Backend tests | 606 passed, 1 skipped |
 | Frontend unit tests | 46 passed |
 | Lint, type check and production build | Passed without warnings |
-| Browser flows | 21 with access tokens, 8 with accounts and 5 for the guided demo passed; 10 skipped |
+| Browser flows | 27 with access tokens, 8 with accounts and 5 for the guided demo passed; 10 skipped |
 | Offline retrieval evaluation | All required evidence in the first two results: 16 questions, plus 9 in other languages |
 | Container checks | Restart, account migration, isolation and deletion passed |
 | Known Python advisories | 13 findings under temporary exceptions that end 8 January 2027; [no fixed releases exist](docs/advisory-review.md) |

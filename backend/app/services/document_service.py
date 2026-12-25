@@ -10,7 +10,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import HTTPException
 from app.core.config import settings
-from app.core.exceptions import DocumentProcessingException, DocumentStorageException, InvalidFileException
+from app.core.exceptions import AppException, DocumentProcessingException, DocumentStorageException, InvalidFileException
 from app.core.identity import Member, require_scope, system_scope
 from app.core.logging import logger
 from app.core.security import sanitize_filename
@@ -23,6 +23,12 @@ from app.services.vector_store import vector_store
 
 
 NOT_INDEXED = 'This document was not added completely. Retry indexing or delete it.'
+# Failures that lie in the file itself. Indexing the same bytes again always ends the same way.
+UNUSABLE_FILES = {
+    'no_text': 'No searchable text was found. Add a copy with text recognition (OCR), or delete this one.',
+    'invalid': 'This PDF is damaged or protected with a password. Add a working copy, or delete this one.',
+    'signature': 'This file is not a valid PDF. Add a working copy, or delete this one.',
+}
 
 
 async def durable_io(function, *args, **kwargs):
@@ -127,7 +133,7 @@ class DocumentService:
         if self.vectors.count_document_chunks(doc_id, index_name) != 0:
             raise DocumentProcessingException('Document vector cleanup is incomplete.')
 
-    async def _failed_ingestion(self, doc_id: str, reason: str):
+    async def _failed_ingestion(self, doc_id: str, reason: str, cause: BaseException | None = None):
         record = self.repository.get(doc_id)
         if record is None or record.document.status not in {'processing', 'error'}:
             return
@@ -142,8 +148,12 @@ class DocumentService:
             await durable_io(target.with_name(target.name + '.part').unlink, missing_ok=True)
         except OSError:
             pending = True
-        retryable = await durable_io(self._source_available, record.document)
-        failed = record.document.model_copy(update={'status': 'error', 'error_message': reason, 'searchable': False, 'can_retry': retryable})
+        unusable = UNUSABLE_FILES.get(cause.context.get('reason')) if isinstance(cause, AppException) else None
+        if unusable is None and record.document.needs_new_file:
+            unusable = record.document.error_message  # A later clean-up must not bring back the offer to retry.
+        retryable = unusable is None and await durable_io(self._source_available, record.document)
+        failed = record.document.model_copy(update={'status': 'error', 'error_message': unusable or reason, 'searchable': False,
+                                                    'can_retry': retryable, 'needs_new_file': unusable is not None})
         self.repository.update(failed, expected={'processing', 'error'}, cleanup_pending=pending)
 
     async def _index_source(self, doc_id: str) -> DocumentItem:
@@ -182,7 +192,7 @@ class DocumentService:
                 await durable_io(self._write_source, document, content)
                 return await self._index_source(doc_id)
             except BaseException as exc:
-                await asyncio.shield(self._failed_ingestion(doc_id, NOT_INDEXED))
+                await asyncio.shield(self._failed_ingestion(doc_id, NOT_INDEXED, exc))
                 if isinstance(exc, OSError):
                     raise DocumentStorageException("The file could not be stored. Retry indexing or delete the document.") from exc
                 raise
@@ -199,7 +209,7 @@ class DocumentService:
                 return record.document.model_copy(update={'searchable': True, 'index_id': record.index_name})
             if not await durable_io(self._source_available, record.document):
                 raise HTTPException(409, 'Source file is unavailable or has changed. Upload the original PDF again.')
-            processing = record.document.model_copy(update={'status': 'processing', 'error_message': None, 'searchable': False, 'can_retry': False})
+            processing = record.document.model_copy(update={'status': 'processing', 'error_message': None, 'searchable': False, 'can_retry': False, 'needs_new_file': False})
             self.repository.update(processing, expected={'ready', 'error'}, cleanup_pending=True)
             try:
                 # Keep the old index in the journal until its vectors have been purged.
@@ -209,7 +219,7 @@ class DocumentService:
                 self.repository.update(processing, expected={'processing'}, index_name=self.vectors.COLLECTION_NAME)
                 return await self._index_source(doc_id)
             except BaseException as exc:
-                await asyncio.shield(self._failed_ingestion(doc_id, NOT_INDEXED))
+                await asyncio.shield(self._failed_ingestion(doc_id, NOT_INDEXED, exc))
                 if isinstance(exc, OSError):
                     raise DocumentStorageException("The file could not be stored. Retry indexing or delete the document.") from exc
                 raise
@@ -290,7 +300,7 @@ class DocumentService:
             elif record.document.status == 'processing' or (record.document.status == 'error' and record.cleanup_pending):
                 await self._failed_ingestion(doc_id, NOT_INDEXED)
             elif record.document.status == 'error':
-                available = await durable_io(self._source_available, record.document)
+                available = not record.document.needs_new_file and await durable_io(self._source_available, record.document)
                 if available != record.document.can_retry:
                     updated = record.document.model_copy(update={'can_retry': available})
                     self.repository.update(updated, expected={'error'})
@@ -350,7 +360,7 @@ class DocumentService:
             except (ValueError, OSError, InvalidFileException, DocumentProcessingException) as exc:
                 logger.warning('Unverified P0 document %s (%s).', doc_id, type(exc).__name__)
                 if self.repository.get(doc_id) is not None:
-                    await self._failed_ingestion(doc_id, 'The stored file and its index could not be matched. Retry indexing or delete this document.')
+                    await self._failed_ingestion(doc_id, 'The stored file and its index could not be matched. Retry indexing or delete this document.', exc)
 
 
 document_service = DocumentService(document_repository, settings.UPLOAD_DIRECTORY)

@@ -94,6 +94,58 @@ def reopened(service):
                            vectors=service.vectors, embeddings=service.embeddings)
 
 
+def blank_pdf():
+    doc = fitz.open()
+    doc.new_page()
+    result = doc.tobytes()
+    doc.close()
+    return result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('content,reason', [(blank_pdf(), 'No searchable text was found.'), (b'%PDF-1.7\nnot-a-valid-document', 'This PDF is damaged')],
+                         ids=['scanned', 'damaged'])
+async def test_a_file_that_can_never_be_indexed_is_not_offered_for_retry(workspace, content, reason):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test', headers=AUTH_HEADERS) as client:
+        response = await client.post('/api/v1/documents/upload', files={'file': ('scan.pdf', content, 'application/pdf')})
+        assert response.status_code in {400, 422}
+
+        def check(document):
+            assert document['status'] == 'error' and not document['can_retry'] and not document['searchable']
+            assert document['error_message'].startswith(reason) and 'Retry' not in document['error_message']
+        [failed] = (await client.get('/api/v1/documents')).json()['documents']
+        check(failed)
+        # Neither a restart nor an unfinished clean-up may bring the offer back.
+        await reopened(workspace).recover()
+        check((await client.get('/api/v1/documents')).json()['documents'][0])
+        record = workspace.repository.get(failed['id'])
+        workspace.repository.update(record.document, expected={'error'}, cleanup_pending=True)
+        await reopened(workspace).recover()
+        check((await client.get('/api/v1/documents')).json()['documents'][0])
+        # A record from before this change still offers it once; that attempt settles it.
+        workspace.repository.update(record.document.model_copy(update={'needs_new_file': False, 'can_retry': True}), expected={'error'})
+        assert (await client.post(f"/api/v1/documents/{failed['id']}/retry")).status_code in {400, 422}
+        check((await client.get('/api/v1/documents')).json()['documents'][0])
+        assert (await client.delete(f"/api/v1/documents/{failed['id']}")).status_code == 200
+        assert not workspace._path(record.document).exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('reason', ['busy', 'time', 'memory', 'worker'])
+async def test_a_failure_that_may_pass_stays_retryable(workspace, monkeypatch, reason):
+    from app.core.exceptions import DocumentProcessingException
+    from app.services import document_service as module
+    def fail(*args, **kwargs):
+        raise DocumentProcessingException('Synthetic failure.', {'reason': reason})
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace.parser, 'extract_text_from_bytes', fail)
+        with pytest.raises(DocumentProcessingException):
+            await workspace.ingest(pdf_content(), 'later.pdf')
+    failed = workspace.documents()[0]
+    assert failed.can_retry and failed.error_message == module.NOT_INDEXED
+    assert (await workspace.retry(failed.id)).status == 'ready'
+
+
 @pytest.mark.asyncio
 async def test_metadata_source_and_chunks_survive_repository_reopen(workspace):
     content = pdf_content()
@@ -513,6 +565,7 @@ async def test_corrupted_p0_source_becomes_visible_error_instead_of_breaking_sta
     await reopened(workspace).recover()
     recovered = workspace.repository.get(ready.id)
     assert recovered.document.status == 'error'
+    assert not recovered.document.can_retry and recovered.document.error_message.startswith('This PDF is damaged')
     assert workspace.vectors.count_document_chunks(ready.id) == 0
 
 

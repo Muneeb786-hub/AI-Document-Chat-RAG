@@ -29,6 +29,7 @@ class DocumentItem(BaseModel):
     index_id: Optional[str] = None
     searchable: bool = False
     can_retry: bool = False
+    needs_new_file: bool = Field(default=False, description="The stored file itself cannot be indexed, so trying again cannot help")
     can_delete: bool = True
     error_message: Optional[str] = Field(default=None, description="Error details if processing failed")
     summary: Optional[str] = Field(default=None, description="Brief summary or metadata preview")
